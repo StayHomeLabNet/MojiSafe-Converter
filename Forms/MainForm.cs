@@ -38,6 +38,12 @@ public partial class MainForm : Form
     public MainForm()
     {
         InitializeComponent();
+        var appIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        if (appIcon is not null)
+        {
+            Icon = appIcon;
+        }
+
         InitializeEncodingCombos();
         LoadAppSettings();
         LoadProfiles();
