@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>MojiSafe Converter</AssemblyName>
+    <Product>MojiSafe Converter</Product>
+    <Description>Safe legacy encoding conversion helper for TXT and CSV files.</Description>
+    <RootNamespace>MojiSafe_Converter</RootNamespace>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**;build_check\**;Tests\**;bin/**;obj/**;build_check/**;Tests/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="build_check\**" />
+    <Compile Remove="Tests\**" />
+    <EmbeddedResource Remove="build_check\**" />
+    <EmbeddedResource Remove="Tests\**" />
+    <None Remove="build_check\**" />
+    <None Remove="Tests\**" />
+  </ItemGroup>
+</Project>

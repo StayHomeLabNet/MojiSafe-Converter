@@ -1,0 +1,36 @@
+﻿# Build outputs
+bin/
+obj/
+build_check/
+publish/
+Publish/
+artifacts/
+out/
+
+# Visual Studio / user-local files
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Logs and temporary outputs
+*.log
+*.tmp
+*.temp
+*.replacement_log.csv
+*.replacement_log_*.csv
+batch_errors_*.csv
+filtered_replacement_logs_*.csv
+unmappable_summary_*.csv
+
+# Runtime data. These files may contain real customer names, dictionaries,
+# profiles, output-name presets, and backup history.
+Data/**
+!Data/
+!Data/README.md
+!Data/.gitkeep
+
+# Publish packages
+*.zip
+*.nupkg
