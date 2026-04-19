@@ -56,6 +56,42 @@ TXT / CSV を読み込み、指定した出力文字コードで表現できな�
 
 元ファイルは上書きしません。出力ファイルが既に存在する場合は、実行前に確認します。
 
+## コマンドライン利用
+
+GUIアプリが主な入口ですが、単一ファイル変換用のコンソールプロジェクトも用意しています。コマンドプロンプト、PowerShell、バッチファイル、タスクスケジューラから利用できます。
+
+```powershell
+dotnet run --project "Cli\MojiSafeConverter.Cli\MojiSafeConverter.Cli.csproj" -- convert "input.csv" "output.csv" --input-encoding utf-8 --output-encoding shift_jis
+```
+
+CLIプロジェクトを publish した後は、実行ファイルを直接呼び出せます。
+
+```powershell
+MojiSafeConverter.Cli.exe convert "input.csv" "output.csv" --input-encoding utf-8 --output-encoding shift_jis
+```
+
+利用できるオプション:
+
+```text
+--input-encoding <name>
+--output-encoding <name>
+--fallback <[U+XXXX]|?|〓|Drop>
+--rules <path-or-name>
+--profile <name>
+--preview
+```
+
+`--rules` にはJSONファイルのパス、または実行時 `Data` フォルダ内のファイル名を指定できます。`--preview` は出力ファイルやログを書き込まず、変更予定だけを集計します。
+
+ヘルプは以下のいずれかで表示できます。
+
+```powershell
+MojiSafeConverter.Cli.exe HELP
+MojiSafeConverter.Cli.exe --help
+MojiSafeConverter.Cli.exe help convert
+MojiSafeConverter.Cli.exe convert --help
+```
+
 ## 置換順序
 
 処理は以下の順で行います。

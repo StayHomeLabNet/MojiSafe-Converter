@@ -9,14 +9,17 @@
     <Product>MojiSafe Converter</Product>
     <Description>Safe legacy encoding conversion helper for TXT and CSV files.</Description>
     <RootNamespace>MojiSafe_Converter</RootNamespace>
-    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**;build_check\**;Tests\**;bin/**;obj/**;build_check/**;Tests/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**;build_check\**;Tests\**;Cli\**;bin/**;obj/**;build_check/**;Tests/**;Cli/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="build_check\**" />
     <Compile Remove="Tests\**" />
+    <Compile Remove="Cli\**" />
     <EmbeddedResource Remove="build_check\**" />
     <EmbeddedResource Remove="Tests\**" />
+    <EmbeddedResource Remove="Cli\**" />
     <None Remove="build_check\**" />
     <None Remove="Tests\**" />
+    <None Remove="Cli\**" />
   </ItemGroup>
 </Project>

@@ -56,6 +56,42 @@ Characters that cannot be represented by the output encoding are handled by dict
 
 The original file is never overwritten. If the output file already exists, the app asks for confirmation before running.
 
+## Command Line Usage
+
+The GUI application remains the main entry point, but a separate console project is available for single-file conversion from Command Prompt, PowerShell, batch files, or Task Scheduler.
+
+```powershell
+dotnet run --project "Cli\MojiSafeConverter.Cli\MojiSafeConverter.Cli.csproj" -- convert "input.csv" "output.csv" --input-encoding utf-8 --output-encoding shift_jis
+```
+
+After publishing the CLI project, the executable can be called directly.
+
+```powershell
+MojiSafeConverter.Cli.exe convert "input.csv" "output.csv" --input-encoding utf-8 --output-encoding shift_jis
+```
+
+Available options:
+
+```text
+--input-encoding <name>
+--output-encoding <name>
+--fallback <[U+XXXX]|?|〓|Drop>
+--rules <path-or-name>
+--profile <name>
+--preview
+```
+
+`--rules` accepts either a JSON file path or a file name under the runtime `Data` folder. `--preview` reports the planned changes without writing the output file or log.
+
+Help can be displayed with any of the following commands.
+
+```powershell
+MojiSafeConverter.Cli.exe HELP
+MojiSafeConverter.Cli.exe --help
+MojiSafeConverter.Cli.exe help convert
+MojiSafeConverter.Cli.exe convert --help
+```
+
 ## Replacement Order
 
 Processing is performed in the following order.
