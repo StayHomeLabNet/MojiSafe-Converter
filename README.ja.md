@@ -1,10 +1,34 @@
-﻿# MojiSafe Converter
+# ✅ MojiSafe Converter
+
+## 文字化け・欠落を防ぐ、TXT / CSV 文字コード変換ツール
+
+**UTF-8 から Shift_JIS / cp932 などへ変換するときに、対応できない文字を黙って消さず、  
+辞書ルール・代替文字・ログで確認できる Windows 向けファイル変換ツールです。**
+
+[English](README.md) | [日本語](README.ja.md)
+
+[機能](#機能) ・ [インストール](#インストール) ・ [対応文字コード](#対応文字コード) ・ [クイックスタート](#クイックスタート) ・ [ショートカット](#ショートカット) ・ [CLI](#cli) ・ [開発](#開発) ・ [ライセンス](#ライセンス)
+
+![version](https://img.shields.io/badge/version-1.0.0-blue)
+![license](https://img.shields.io/badge/license-MIT-green)
+![platform](https://img.shields.io/badge/platform-Windows-orange)
+![app](https://img.shields.io/badge/app-WinForms-purple)
+![files](https://img.shields.io/badge/TXT%20%2F%20CSV-supported-brightgreen)
+![encoding](https://img.shields.io/badge/encoding-UTF--8%20%7C%20Shift_JIS%20%7C%20cp932-lightgrey)
+
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20StayHomeLabNet-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/stayhomelabnet)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20StayHomeLabNet-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/stayhomelabnet)
+
+**MojiSafe Converter が役に立ったら、ぜひサポートをご検討ください。**
+
+---
 
 TXT / CSV を読み込み、指定した出力文字コードで表現できない文字を削除せず、安全な代替文字へ置換して保存する Windows WinForms アプリです。人名・地名の異体字、記号、不可視文字、外字相当の文字を事前に検出・置換し、ログとして追跡できます。
 
-## 主な機能
+## 機能
 
 - TXT / CSV の変換
+- `.xlsx` の指定シートを CSV として直接変換
 - CSV のダブルクォート付きフィールド対応
 - 文字列置換と1文字置換の2段階処理
 - 表現不能文字のフォールバック: `[U+XXXX]` / `?` / `〓` / `Drop`
@@ -14,6 +38,7 @@ TXT / CSV を読み込み、指定した出力文字コードで表現できな�
 - ルール検索、カテゴリ絞り込み、カテゴリ単位の有効 / 無効
 - ルール衝突チェック
 - ルール適用シミュレーター
+- ルールテストケース、全件再検証、FAIL確認
 - 辞書保存時の自動バックアップ
 - バックアップ履歴、復元、辞書差分表示
 - プロファイル機能
@@ -23,7 +48,16 @@ TXT / CSV を読み込み、指定した出力文字コードで表現できな�
 - 設定ZIP export/import
 - 設定ZIPインポート前プレビュー
 - 入力文字コードの自動判定。ただし確定ではなく推定として表示し、適用前に確認します。
+- 共通ライトテーマ、フラットな操作部品、表の見た目整理、ダイアログ間の統一感向上を含む UI のモダン化
 - UI表示言語の切り替え。現在は日本語 / English に対応し、文言は `Data\Localization` のJSONで管理します。
+
+## インストール
+
+1. GitHub の Releases から最新版をダウンロードします。
+2. ZIP を展開します。
+3. `MojiSafe Converter.exe` を起動します。
+
+設定や辞書は、実行ファイルと同じ場所にある `Data` フォルダへ保存されます。別PCへ移す場合は、アプリ内の `設定エクスポート` / `設定インポート` を使ってください。
 
 ## 対応文字コード
 
@@ -45,20 +79,51 @@ TXT / CSV を読み込み、指定した出力文字コードで表現できな�
 
 出力文字コードで表現できない文字は、辞書ルールまたはフォールバックで処理されます。
 
-## 基本操作
+## クイックスタート
 
-1. 入力ファイルを選択します。`txt` / `csv` は入力欄へドラッグ&ドロップできます。
+1. 入力ファイルを選択します。`txt` / `csv` / `.xlsx` は入力欄へドラッグ&ドロップできます。
 2. 出力ファイルを選択します。未指定の場合は `_converted` 付き、または出力名プリセットが使われます。
-3. 入力文字コード、出力文字コード、未対応文字処理を選択します。
-4. 必要に応じて `自動判定` を押します。判定結果は推定として表示され、適用するか確認されます。
-5. `プレビュー` で保存前にログ、未対応一覧、差分を確認します。
-6. 問題なければ `実行` を押します。
+3. 入力が `.xlsx` の場合は、`シート` で変換対象のワークシートを選択します。出力は `.csv` として扱われます。
+4. 入力文字コード、出力文字コード、未対応文字処理を選択します。
+5. 必要に応じて `自動判定` を押します。判定結果は推定として表示され、適用するか確認されます。Excel 入力では入力文字コードの指定や自動判定は使いません。
+6. `プレビュー` で保存前にログ、未対応一覧、差分を確認します。
+7. 問題なければ `実行` を押します。
 
 元ファイルは上書きしません。出力ファイルが既に存在する場合は、実行前に確認します。
 
-## コマンドライン利用
+## ショートカット
 
-GUIアプリが主な入口ですが、単一ファイル変換用のコンソールプロジェクトも用意しています。コマンドプロンプト、PowerShell、バッチファイル、タスクスケジューラから利用できます。
+現在のREADMEでは、専用ショートカットキーは未定義です。
+
+よく使う操作は、画面上のボタンから実行できます。
+
+- 入力ファイル選択
+- 出力ファイル選択
+- 自動判定
+- プレビュー
+- 実行
+- 辞書一覧編集
+- 設定エクスポート / 設定インポート
+
+## ルール回帰テスト
+
+辞書変更時の安心感を高めるために、辞書一覧編集には軽量な回帰テスト機能があります。
+
+1. `辞書一覧編集` を開きます。
+2. `ルールテスト` から、サンプル入力と期待結果を登録します。
+3. `全件実行` で、有効なテストケースを現在の有効ルール全体で再検証します。
+4. `失敗だけ表示` を使うと、FAIL だけに絞って確認できます。
+5. FAIL 結果は `FAILを確認` または結果行ダブルクリックでシミュレーターに開けます。
+6. シミュレーターでは、期待結果と現在結果のズレた文字だけ色付きで確認できます。
+7. 現在結果が正しい場合は、シミュレーターから `期待値を更新` して保存できます。
+
+シミュレーターでは、現在の結果を新しいテストケースとして保存することもできます。期待値更新の前には、旧期待値と新期待値を確認するダイアログが表示されます。
+
+## CLI
+
+コマンドライン利用について説明します。
+
+GUIアプリが主な入口ですが、単一ファイル変換用のコンソールプロジェクトも用意しています。コマンドプロンプト、PowerShell、バッチファイル、タスクスケジューラから利用でき、`.xlsx` の指定シートを CSV に変換することもできます。
 
 ```powershell
 dotnet run --project "Cli\MojiSafeConverter.Cli\MojiSafeConverter.Cli.csproj" -- convert "input.csv" "output.csv" --input-encoding utf-8 --output-encoding shift_jis
@@ -70,6 +135,12 @@ CLIプロジェクトを publish した後は、実行ファイルを直接呼�
 MojiSafeConverter.Cli.exe convert "input.csv" "output.csv" --input-encoding utf-8 --output-encoding shift_jis
 ```
 
+Excel の例:
+
+```powershell
+MojiSafeConverter.Cli.exe convert "input.xlsx" "output.csv" --output-encoding shift_jis --sheet "Export"
+```
+
 利用できるオプション:
 
 ```text
@@ -78,10 +149,11 @@ MojiSafeConverter.Cli.exe convert "input.csv" "output.csv" --input-encoding utf-
 --fallback <[U+XXXX]|?|〓|Drop>
 --rules <path-or-name>
 --profile <name>
+--sheet <name>
 --preview
 ```
 
-`--rules` にはJSONファイルのパス、または実行時 `Data` フォルダ内のファイル名を指定できます。`--preview` は出力ファイルやログを書き込まず、変更予定だけを集計します。
+`--rules` にはJSONファイルのパス、または実行時 `Data` フォルダ内のファイル名を指定できます。`--sheet` は入力が `.xlsx` の場合に変換対象シートを指定します。`--preview` は出力ファイルやログを書き込まず、変更予定だけを集計します。
 
 ヘルプは以下のいずれかで表示できます。
 
@@ -214,6 +286,14 @@ Data\
 
 インポート時は、現在の設定を `Data\PackageImportBackups` に退避してから上書きします。
 
+## 開発
+
+開発者向けの情報です。ビルド、publish、テストについては以下の各セクションを参照してください。
+
+- [ビルド](#ビルド)
+- [publish](#publish)
+- [テスト](#テスト)
+
 ## ビルド
 
 Visual Studio で `MojiSafe Converter.sln` を開いてビルドできます。ソリューション上のアプリ名は `MojiSafe Converter` と表示されます。
@@ -288,6 +368,6 @@ Windowsの日本語フォント環境に依存します。通常は既定フォ�
 dotnet publish "MojiSafe Converter.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
+## ライセンス
 
-
-
+このプロジェクトは MIT License で公開されています。詳細は `LICENSE` を参照してください。

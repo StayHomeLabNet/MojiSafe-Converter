@@ -1,5 +1,7 @@
 # MojiSafe Converter 操作説明書
 
+バージョン: `v1.0.0`
+
 ## 1. アプリ概要
 
 MojiSafe Converter は、TXT / CSV ファイルを別の文字コードへ変換するための Windows アプリです。

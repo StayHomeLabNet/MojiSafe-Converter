@@ -7,6 +7,7 @@ public partial class RunConfirmationForm : Form
     public RunConfirmationForm(IReadOnlyDictionary<string, string> items)
     {
         InitializeComponent();
+        Services.ModernUiTheme.Apply(this);
         ApplyLocalization();
         foreach (var item in items)
         {

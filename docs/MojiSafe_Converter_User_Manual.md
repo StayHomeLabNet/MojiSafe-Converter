@@ -1,5 +1,7 @@
 # MojiSafe Converter User Manual
 
+Version: `v1.0.0`
+
 ## 1. Overview
 
 MojiSafe Converter is a Windows application for converting TXT and CSV files to another character encoding while safely handling characters that cannot be represented in the selected output encoding.
@@ -24,11 +26,12 @@ The main window is used to select files, encodings, profiles, and conversion opt
 
 | Area | Description |
 | --- | --- |
-| Input file | Select the source TXT or CSV file. TXT / CSV drag and drop is also supported. |
+| Input file | Select the source TXT, CSV, or XLSX file. Drag and drop is also supported. |
 | Output file | Select where the converted file will be saved. |
-| Input encoding | Select the encoding of the source file. Use `Detect` if unsure. |
+| Input encoding | Select the encoding of the source text file. Use `Detect` if unsure. This is not used for Excel input. |
 | Output encoding | Select the encoding for the saved file, such as `shift_jis`, `cp932`, or `UTF-8`. |
 | Unmappable handling | Select how characters that cannot be represented in the output encoding are handled. |
+| Sheet | Select the worksheet when the input file is `.xlsx`. |
 | Profile | Save or switch reusable conversion settings. |
 | Preview | Run conversion without saving the output file. |
 | Run | Convert and save the output file. |
@@ -53,14 +56,15 @@ Japanese UI reference:
 ## 4. Basic Conversion Workflow
 
 1. Click `Browse` next to `Input file`.
-2. Select a `.txt` or `.csv` file.
+2. Select a `.txt`, `.csv`, or `.xlsx` file.
 3. Confirm the `Output file` path. Use `Rename` or `Browse` if needed.
-4. Select the `Input encoding`.
-5. Select the `Output encoding`.
-6. Select `Unmappable handling`.
-7. Click `Preview`.
-8. Review the `Replacement log`, `Unmappable chars`, and `Diff view` tabs.
-9. Click `Run` when the preview result looks correct.
+4. If the input file is `.xlsx`, click `Sheet` and select the worksheet to convert.
+5. Select the `Input encoding`.
+6. Select the `Output encoding`.
+7. Select `Unmappable handling`.
+8. Click `Preview`.
+9. Review the `Replacement log`, `Unmappable chars`, and `Diff view` tabs.
+10. Click `Run` when the preview result looks correct.
 
 Recommended workflow:
 
@@ -70,9 +74,9 @@ Recommended workflow:
 
 ## 5. Input Encoding Detection
 
-Use `Detect` when you are not sure about the input file encoding.
+Use `Detect` when you are not sure about the input file encoding for a text or CSV file.
 
-Detection is an estimate, not a guarantee. Always confirm the detected encoding before running conversion, especially for legacy Japanese CSV files or short files with limited text.
+Detection is an estimate, not a guarantee. Always confirm the detected encoding before running conversion, especially for legacy Japanese CSV files or short files with limited text. Excel input does not use text encoding detection.
 
 Supported encodings include:
 
@@ -171,6 +175,7 @@ Available actions:
 | Export CSV | Export rules to a CSV file. |
 | Check conflicts | Find duplicate or overlapping rules. |
 | Simulator | Test rule behavior with sample text. |
+| Rule tests | Manage regression test cases for dictionary changes. |
 | Restore backup | Restore a backed-up dictionary. |
 | Save | Save rule changes. |
 | Close | Close the editor. |
@@ -179,7 +184,26 @@ Use `Search` and `Category` to narrow the displayed rules. The top-right counter
 
 `Enable category` and `Disable category` can toggle all rules in the selected category.
 
-## 10. Profiles
+## 10. Rule Regression Tests
+
+The rule editor includes a built-in regression test workflow for dictionary maintenance.
+
+Use it like this:
+
+1. Open `Edit rules`.
+2. Click `Rule tests`.
+3. Add test cases with sample input and expected output.
+4. Click `Run all` to validate all enabled test cases against the current active rule set.
+5. Use `Show failed results only` to focus on failing cases.
+6. Open a failed result with `Inspect failure`, `Simulator`, or by double-clicking the failed row.
+7. Review the expected output, the current output, and the detailed diff in the simulator.
+8. If the current output is correct, click `Update expected` and confirm the change.
+
+The simulator can also save the current output as a new test case. Mismatched characters are highlighted directly in the expected and actual text views to make failures easier to inspect.
+
+When rules are saved, the app can re-run the stored test cases and warn you before continuing if failures are detected.
+
+## 11. Profiles
 
 Profiles store reusable conversion settings.
 
@@ -199,7 +223,7 @@ Useful buttons:
 | Clone profile | Create a copy of the current profile. |
 | Open profile folder | Open the runtime `Data` folder. |
 
-## 11. Folder Batch Processing
+## 12. Folder Batch Processing
 
 Use `Batch folder` to convert multiple TXT / CSV files directly under a selected input folder.
 
@@ -223,7 +247,7 @@ Examples:
 {name}_{yyyyMMdd}{ext}
 ```
 
-## 12. Logs And CSV Export
+## 13. Logs And CSV Export
 
 After preview or conversion, review the result tabs.
 
@@ -235,7 +259,7 @@ You can export:
 
 The replacement log records file path, line number, column index, original value, replacement value, Unicode code point, status, and rule information.
 
-## 13. Export And Import Settings
+## 14. Export And Import Settings
 
 Use `Export settings` and `Import settings` to move settings to another PC or preserve a known-good setup.
 
@@ -248,7 +272,7 @@ Export includes:
 
 Import shows a preview before applying changes. Current settings are backed up before import.
 
-## 14. Backup History
+## 15. Backup History
 
 Dictionary files are automatically backed up before saving.
 
@@ -259,9 +283,9 @@ Dictionary files are automatically backed up before saving.
 - Open backup locations
 - Compare dictionary backups
 
-## 15. Command Line Usage
+## 16. Command Line Usage
 
-MojiSafe Converter also includes a console project for single-file conversion.
+MojiSafe Converter also includes a console project for single-file conversion. It can also convert one worksheet from an `.xlsx` file to CSV.
 
 During development:
 
@@ -275,6 +299,12 @@ After publishing the CLI project:
 MojiSafeConverter.Cli.exe convert "input.csv" "output.csv" --input-encoding utf-8 --output-encoding shift_jis
 ```
 
+Excel example:
+
+```powershell
+MojiSafeConverter.Cli.exe convert "input.xlsx" "output.csv" --output-encoding shift_jis --sheet "Export"
+```
+
 CLI options:
 
 ```text
@@ -283,6 +313,7 @@ CLI options:
 --fallback <[U+XXXX]|?|〓|Drop>
 --rules <path-or-name>
 --profile <name>
+--sheet <name>
 --preview
 ```
 
@@ -295,9 +326,9 @@ MojiSafeConverter.Cli.exe help convert
 MojiSafeConverter.Cli.exe convert --help
 ```
 
-The current CLI supports single-file conversion. Folder batch processing is available from the GUI.
+Use `--sheet` when the input file is `.xlsx`. The current CLI supports single-file conversion. Folder batch processing is available from the GUI.
 
-## 16. Troubleshooting
+## 17. Troubleshooting
 
 ### Text Looks Garbled
 

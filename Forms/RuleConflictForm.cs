@@ -10,6 +10,7 @@ public partial class RuleConflictForm : Form
     public RuleConflictForm(IReadOnlyList<RuleConflictEntry> conflicts)
     {
         InitializeComponent();
+        ModernUiTheme.Apply(this);
         ApplyLocalization(conflicts.Count);
         gridConflicts.AutoGenerateColumns = true;
         gridConflicts.DataSource = conflicts.ToList();

@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\MojiSafe Converter.csproj" />
+    <ProjectReference Include="..\..\Cli\MojiSafeConverter.Cli\MojiSafeConverter.Cli.csproj" />
   </ItemGroup>
 </Project>
 

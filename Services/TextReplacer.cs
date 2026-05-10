@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using System.Text.RegularExpressions;
 using MojiSafe_Converter.Models;
 
 namespace MojiSafe_Converter.Services;
@@ -7,6 +8,7 @@ namespace MojiSafe_Converter.Services;
 public sealed class TextReplacer
 {
     private readonly EncodingChecker _encodingChecker = new();
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
     public string Replace(
         string input,
@@ -52,6 +54,25 @@ public sealed class TextReplacer
         IList<ReplacementLogEntry> logs)
     {
         var result = input;
+        var regexRules = rules
+            .Where(r => r.Enabled && r.RuleType == RuleTypes.Regex && !string.IsNullOrEmpty(r.Source))
+            .OrderBy(r => r.Priority)
+            .ThenByDescending(r => r.Source.Length)
+            .ToList();
+
+        foreach (var rule in regexRules)
+        {
+            var regex = new Regex(rule.Source, RegexOptions.CultureInvariant, RegexTimeout);
+            result = regex.Replace(
+                result,
+                match =>
+                {
+                    var replacement = match.Result(rule.Target);
+                    logs.Add(CreateLog(filePath, lineNumber, columnIndex, match.Index, result, match.Value, replacement, "ReplacedByRule", rule));
+                    return replacement;
+                });
+        }
+
         var stringRules = rules
             .Where(r => r.Enabled && r.RuleType == RuleTypes.String && !string.IsNullOrEmpty(r.Source))
             .OrderBy(r => r.Priority)

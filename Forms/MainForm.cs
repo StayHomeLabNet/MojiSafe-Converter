@@ -19,7 +19,11 @@ public partial class MainForm : Form
     private readonly BackupHistoryService _backupHistoryService = new();
     private readonly RuleBackupService _ruleBackupService = new();
     private readonly EncodingDetector _encodingDetector = new();
+    private readonly ExcelWorkbookService _excelWorkbookService = new();
     private readonly LocalizationService _localization = new();
+    private readonly ReplacementSuggestionService _replacementSuggestionService = new();
+    private readonly ConversionCheckService _conversionCheckService = new();
+    private readonly ProcessingReportService _processingReportService = new();
     private AppSettings _appSettings = new();
     private RuleRepository _ruleRepository = new();
     private List<ProcessingProfile> _profiles = [];
@@ -31,6 +35,7 @@ public partial class MainForm : Form
     private BindingList<ReplacementLogEntry> _logs = [];
     private BindingList<UnmappableSummaryEntry> _summary = [];
     private BindingList<BatchSummaryEntry> _batchSummary = [];
+    private ProcessingReportDocument? _lastReport;
     private bool _refreshingLogFilters;
     private bool _loadingLanguage;
     private CancellationTokenSource? _processingCancellation;
@@ -38,6 +43,9 @@ public partial class MainForm : Form
     public MainForm()
     {
         InitializeComponent();
+        ModernUiTheme.Apply(this);
+        Resize += MainForm_Resize;
+        Shown += MainForm_Shown;
         var appIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         if (appIcon is not null)
         {
@@ -88,14 +96,17 @@ public partial class MainForm : Form
         lblProfile.Text = _localization.Text("Main.Profile");
         lblLanguage.Text = _localization.Text("Main.Language");
         btnBrowseInput.Text = _localization.Text("Common.Select");
+        btnSelectExcelSheet.Text = BuildExcelSheetButtonText();
         btnBrowseOutput.Text = _localization.Text("Common.Select");
         btnDetectInputEncoding.Text = _localization.Text("Main.DetectEncoding");
         btnChangeOutputName.Text = _localization.Text("Main.ChangeOutputName");
         btnRun.Text = _localization.Text("Main.Run");
+        btnCheck.Text = _localization.Text("Main.Check");
         btnPreview.Text = _localization.Text("Main.Preview");
         btnBatchRun.Text = _localization.Text("Main.BatchRun");
         btnSaveProfile.Text = _localization.Text("Main.SaveProfile");
         btnCloneProfile.Text = _localization.Text("Main.CloneProfile");
+        btnEditCsvColumns.Text = _localization.Text("Main.EditCsvColumns");
         btnReloadRules.Text = _localization.Text("Main.ReloadRules");
         btnEditRules.Text = _localization.Text("Main.EditRules");
         btnExportSettings.Text = _localization.Text("Main.ExportSettings");
@@ -109,6 +120,7 @@ public partial class MainForm : Form
         btnExportSummaryCsv.Text = _localization.Text("Common.ExportCsv");
         btnClearLogFilters.Text = _localization.Text("Common.Clear");
         btnExportLogsCsv.Text = _localization.Text("Common.ExportCsv");
+        btnExportReport.Text = _localization.Text("Common.ExportReport");
         tabLogs.Text = _localization.Text("Main.Tab.Logs");
         tabSummary.Text = _localization.Text("Main.Tab.Summary");
         tabDiff.Text = _localization.Text("Main.Tab.Diff");
@@ -125,6 +137,8 @@ public partial class MainForm : Form
         {
             lblRuleStatus.Text = _localization.Text("Main.RuleStatus.Empty");
         }
+
+        ApplyAdaptiveLayout();
     }
 
     private void LoadProfiles()
@@ -153,6 +167,7 @@ public partial class MainForm : Form
         SelectComboValue(cmbInputEncoding, profile.InputEncodingName);
         SelectComboValue(cmbOutputEncoding, profile.OutputEncodingName);
         SelectComboValue(cmbFallback, profile.FallbackMode);
+        UpdateExcelSheetButton();
         LoadRules();
     }
 
@@ -168,7 +183,7 @@ public partial class MainForm : Form
         var outputEncoding = cmbOutputEncoding.SelectedItem?.ToString() ?? "shift_jis";
         _activeRules = _rulePresetService.MergePresetAndUserRules(outputEncoding, _rules);
         var profileName = _currentProfile?.Name ?? "Default";
-        lblRuleStatus.Text = _localization.Format("Main.RuleStatus.EncodingFormat", profileName, inputEncoding, outputEncoding, _rules.Count, _activeRules.Count);
+        lblRuleStatus.Text = _localization.Format("Main.RuleStatus.EncodingFormat", profileName, inputEncoding, outputEncoding, _rules.Count, _activeRules.Count, _currentProfile?.CsvColumnRules.Count ?? 0);
     }
 
     private void CmbOutputEncoding_SelectedIndexChanged(object? sender, EventArgs e)
@@ -228,7 +243,9 @@ public partial class MainForm : Form
         _currentProfile.OutputEncodingName = cmbOutputEncoding.SelectedItem?.ToString() ?? "shift_jis";
         _currentProfile.PresetName = EncodingCatalog.PresetNameForOutputEncoding(_currentProfile.OutputEncodingName);
         _currentProfile.FallbackMode = cmbFallback.SelectedItem?.ToString() ?? "[U+XXXX]";
+        _currentProfile.ExcelSheetName = GetEffectiveExcelSheetName();
         _currentProfile.RuleFileName = _ruleRepository.RuleFileName;
+        _currentProfile.CsvColumnRules = CloneCsvColumnRules(_currentProfile.CsvColumnRules);
         _profileRepository.Save(_profiles);
         MessageBox.Show(_localization.Text("Main.Profile.Saved"), _localization.Text("Main.Profile.Title"), MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
@@ -259,7 +276,9 @@ public partial class MainForm : Form
             InputEncodingName = cmbInputEncoding.SelectedItem?.ToString() ?? _currentProfile.InputEncodingName,
             OutputEncodingName = cmbOutputEncoding.SelectedItem?.ToString() ?? _currentProfile.OutputEncodingName,
             PresetName = EncodingCatalog.PresetNameForOutputEncoding(cmbOutputEncoding.SelectedItem?.ToString() ?? _currentProfile.OutputEncodingName),
-            FallbackMode = cmbFallback.SelectedItem?.ToString() ?? _currentProfile.FallbackMode
+            FallbackMode = cmbFallback.SelectedItem?.ToString() ?? _currentProfile.FallbackMode,
+            ExcelSheetName = GetEffectiveExcelSheetName(),
+            CsvColumnRules = CloneCsvColumnRules(_currentProfile.CsvColumnRules)
         };
 
         var newRuleRepository = new RuleRepository(newProfile.RuleFileName);
@@ -311,7 +330,7 @@ public partial class MainForm : Form
     {
         using var dialog = new OpenFileDialog
         {
-            Filter = _localization.Text("Main.Dialog.TxtCsvFilter"),
+            Filter = _localization.Text("Main.Dialog.InputFilter"),
             Title = _localization.Text("Main.Dialog.InputTitle")
         };
 
@@ -337,9 +356,9 @@ public partial class MainForm : Form
 
         var filePath = files[0];
         var extension = Path.GetExtension(filePath).ToLowerInvariant();
-        if (extension is not ".txt" and not ".csv")
+        if (extension is not ".txt" and not ".csv" and not ".xlsx")
         {
-            MessageBox.Show(_localization.Text("Main.Input.DropTxtCsvOnly"), _localization.Text("Main.InputFile"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(_localization.Text("Main.Input.DropSupportedOnly"), _localization.Text("Main.InputFile"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
@@ -349,11 +368,17 @@ public partial class MainForm : Form
     private void SetInputFile(string filePath)
     {
         txtInput.Text = filePath;
+        EnsureExcelSheetSelection(filePath, interactive: true);
+        UpdateExcelSheetButton();
         if (string.IsNullOrWhiteSpace(txtOutput.Text))
         {
             var directory = Path.GetDirectoryName(filePath) ?? string.Empty;
-            var extension = Path.GetExtension(filePath);
+            var extension = GetPreferredOutputExtension(filePath);
             txtOutput.Text = Path.Combine(directory, GetDefaultOutputFileName(filePath, extension));
+        }
+        else if (IsExcelInput(filePath) && !string.Equals(Path.GetExtension(txtOutput.Text), ".csv", StringComparison.OrdinalIgnoreCase))
+        {
+            txtOutput.Text = Path.ChangeExtension(txtOutput.Text, ".csv");
         }
     }
 
@@ -373,9 +398,9 @@ public partial class MainForm : Form
     {
         using var dialog = new SaveFileDialog
         {
-            Filter = _localization.Text("Main.Dialog.TxtCsvFilter"),
+            Filter = IsExcelInput(txtInput.Text) ? _localization.Text("Main.Dialog.CsvFilter") : _localization.Text("Main.Dialog.TxtCsvFilter"),
             Title = _localization.Text("Main.Dialog.OutputTitle"),
-            FileName = string.IsNullOrWhiteSpace(txtOutput.Text) ? "converted.txt" : Path.GetFileName(txtOutput.Text),
+            FileName = string.IsNullOrWhiteSpace(txtOutput.Text) ? (IsExcelInput(txtInput.Text) ? "converted.csv" : "converted.txt") : Path.GetFileName(txtOutput.Text),
             InitialDirectory = Path.GetDirectoryName(txtOutput.Text)
         };
 
@@ -393,6 +418,16 @@ public partial class MainForm : Form
             {
                 MessageBox.Show(
                     _localization.Text("Message.EncodingDetect.SelectInput"),
+                    _localization.Text("Message.EncodingDetect.Title"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            if (IsExcelInput(txtInput.Text))
+            {
+                MessageBox.Show(
+                    _localization.Text("Message.Excel.InputEncodingNotUsed"),
                     _localization.Text("Message.EncodingDetect.Title"),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
@@ -464,6 +499,11 @@ public partial class MainForm : Form
 
     private string GetOutputExtensionForRename()
     {
+        if (IsExcelInput(txtInput.Text))
+        {
+            return ".csv";
+        }
+
         if (!string.IsNullOrWhiteSpace(txtOutput.Text))
         {
             var outputExtension = Path.GetExtension(txtOutput.Text);
@@ -488,6 +528,11 @@ public partial class MainForm : Form
     private async void BtnRun_Click(object? sender, EventArgs e)
     {
         await RunProcessingAsync(previewOnly: false);
+    }
+
+    private async void BtnCheck_Click(object? sender, EventArgs e)
+    {
+        await RunCheckAsync();
     }
 
     private void ChkConfirmBeforeRun_CheckedChanged(object? sender, EventArgs e)
@@ -557,7 +602,8 @@ public partial class MainForm : Form
             {
                 InputEncodingName = cmbInputEncoding.SelectedItem?.ToString() ?? "UTF-8",
                 OutputEncodingName = cmbOutputEncoding.SelectedItem?.ToString() ?? "shift_jis",
-                FallbackMode = cmbFallback.SelectedItem?.ToString() ?? "[U+XXXX]"
+                FallbackMode = cmbFallback.SelectedItem?.ToString() ?? "[U+XXXX]",
+                CsvColumnRules = CloneCsvColumnRules(_currentProfile?.CsvColumnRules)
             };
 
             var rules = _activeRules.ToList();
@@ -573,6 +619,7 @@ public partial class MainForm : Form
             gridSummary.DataSource = _summary;
             gridBatchSummary.DataSource = _batchSummary;
             RenderDiff(result.DiffLines);
+            _lastReport = _processingReportService.CreateForBatch(inputFolderPath, outputFolderPath, baseOptions, result, namingOptions);
             var errorFileText = string.IsNullOrWhiteSpace(result.BatchErrorFilePath)
                 ? string.Empty
                 : _localization.Format("Main.Batch.ErrorList", result.BatchErrorFilePath);
@@ -609,6 +656,7 @@ public partial class MainForm : Form
             [_localization.Text("Confirmation.Profile")] = _currentProfile?.Name ?? _localization.Text("Confirmation.NotSelected"),
             [_localization.Text("Confirmation.UserRules")] = _localization.Format("Confirmation.Count", _rules.Count),
             [_localization.Text("Confirmation.ActiveRules")] = _localization.Format("Confirmation.Count", _activeRules.Count),
+            [_localization.Text("Confirmation.CsvColumnRules")] = FormatCsvColumnRulesSummary(_currentProfile?.CsvColumnRules),
             [_localization.Text("Confirmation.Overwrite")] = overwriteCount > 0 ? _localization.Format("Confirmation.YesCount", overwriteCount) : _localization.Text("Confirmation.None")
         };
 
@@ -660,6 +708,7 @@ public partial class MainForm : Form
             gridSummary.DataSource = _summary;
             gridBatchSummary.DataSource = _batchSummary;
             RenderDiff(result.DiffLines);
+            _lastReport = _processingReportService.CreateForConvert(options, result, previewOnly);
             lblResult.Text = result.IsPreview
                 ? _localization.Format("Main.Processing.PreviewDone", result.Logs.Count, result.Summary.Count)
                 : _localization.Format("Main.Processing.RunDone", result.Logs.Count, result.Summary.Count, result.LogFilePath);
@@ -668,6 +717,56 @@ public partial class MainForm : Form
         catch (OperationCanceledException)
         {
             lblResult.Text = previewOnly ? _localization.Text("Main.Processing.PreviewCanceled") : _localization.Text("Main.Processing.RunCanceled");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, _localization.Text("Main.Processing.ErrorTitle"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            EndProcessingUi();
+        }
+    }
+
+    private async Task RunCheckAsync()
+    {
+        try
+        {
+            var options = CreateOptions(requireOutput: false);
+            RefreshActiveRules();
+
+            var rules = _activeRules.ToList();
+            _processingCancellation = new CancellationTokenSource();
+            var progress = new Progress<ProcessingProgress>(ReportProcessingProgress);
+            BeginProcessingUi(_localization.Text("Main.Processing.CheckStarting"), indeterminate: true);
+
+            var result = await Task.Run(() => _fileProcessor.Preview(options, rules, progress, _processingCancellation.Token));
+            var checkResult = _conversionCheckService.Create(result);
+
+            SetLogs(result.Logs);
+            _summary = new BindingList<UnmappableSummaryEntry>(result.Summary);
+            _batchSummary = new BindingList<BatchSummaryEntry>(result.BatchSummary);
+            gridSummary.DataSource = _summary;
+            gridBatchSummary.DataSource = _batchSummary;
+            RenderDiff(result.DiffLines);
+            _lastReport = _processingReportService.CreateForCheck(options, result, checkResult);
+
+            lblResult.Text = _localization.Format(
+                $"Main.Processing.CheckDone.{checkResult.Outcome}",
+                checkResult.ReplacementCount,
+                checkResult.UnmappableTypeCount,
+                checkResult.ChangedLineCount);
+
+            tabControl.SelectedTab = checkResult.Outcome switch
+            {
+                CheckOutcome.Unsafe when result.Summary.Count > 0 => tabSummary,
+                CheckOutcome.Warning when result.DiffLines.Count > 0 => tabDiff,
+                _ => tabLogs
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            lblResult.Text = _localization.Text("Main.Processing.CheckCanceled");
         }
         catch (Exception ex)
         {
@@ -689,6 +788,7 @@ public partial class MainForm : Form
     private void BeginProcessingUi(string message, bool indeterminate)
     {
         btnRun.Enabled = false;
+        btnCheck.Enabled = false;
         btnPreview.Enabled = false;
         btnBatchRun.Enabled = false;
         btnCancelProcessing.Enabled = true;
@@ -708,6 +808,7 @@ public partial class MainForm : Form
         _processingCancellation = null;
         Cursor = Cursors.Default;
         btnRun.Enabled = true;
+        btnCheck.Enabled = true;
         btnPreview.Enabled = true;
         btnBatchRun.Enabled = true;
         btnCancelProcessing.Enabled = false;
@@ -874,6 +975,29 @@ public partial class MainForm : Form
         MessageBox.Show($"表示中の変換ログを CSV 出力しました。{Environment.NewLine}{dialog.FileName}", "CSV エクスポート", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
+    private void BtnExportReport_Click(object? sender, EventArgs e)
+    {
+        if (_lastReport is null)
+        {
+            MessageBox.Show(_localization.Text("Main.Report.NoResult"), _localization.Text("Main.Report.Title"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var dialog = new SaveFileDialog
+        {
+            Filter = _localization.Text("Main.Report.Filter"),
+            FileName = $"conversion_report_{DateTime.Now:yyyyMMdd_HHmmss}.md",
+            Title = _localization.Text("Main.Report.Title")
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        _processingReportService.Write(dialog.FileName, _lastReport);
+        MessageBox.Show(_localization.Format("Main.Report.Done", dialog.FileName), _localization.Text("Main.Report.Title"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
     private void BtnExportSummaryCsv_Click(object? sender, EventArgs e)
     {
         if (_summary.Count == 0)
@@ -973,6 +1097,7 @@ public partial class MainForm : Form
             [_localization.Text("Confirmation.Profile")] = _currentProfile?.Name ?? _localization.Text("Confirmation.NotSelected"),
             [_localization.Text("Confirmation.UserRules")] = _localization.Format("Confirmation.Count", _rules.Count),
             [_localization.Text("Confirmation.ActiveRules")] = _localization.Format("Confirmation.Count", _activeRules.Count),
+            [_localization.Text("Confirmation.CsvColumnRules")] = FormatCsvColumnRulesSummary(options.CsvColumnRules),
             [_localization.Text("Confirmation.Overwrite")] = File.Exists(options.OutputFilePath) ? _localization.Format("Confirmation.YesCount", 1) : _localization.Text("Confirmation.None")
         };
 
@@ -1047,14 +1172,138 @@ public partial class MainForm : Form
             throw new InvalidOperationException("出力ファイルを指定してください。");
         }
 
+        if (IsExcelInput(txtInput.Text))
+        {
+            EnsureExcelSheetSelection(txtInput.Text, interactive: true);
+            UpdateExcelSheetButton();
+            if (string.IsNullOrWhiteSpace(GetEffectiveExcelSheetName()))
+            {
+                throw new InvalidOperationException(_localization.Text("Message.Excel.SheetRequired"));
+            }
+        }
+
         return new ProcessingOptions
         {
             InputFilePath = txtInput.Text,
             OutputFilePath = txtOutput.Text,
             InputEncodingName = cmbInputEncoding.SelectedItem?.ToString() ?? "UTF-8",
             OutputEncodingName = cmbOutputEncoding.SelectedItem?.ToString() ?? "shift_jis",
-            FallbackMode = cmbFallback.SelectedItem?.ToString() ?? "[U+XXXX]"
+            FallbackMode = cmbFallback.SelectedItem?.ToString() ?? "[U+XXXX]",
+            ExcelSheetName = GetEffectiveExcelSheetName(),
+            CsvColumnRules = CloneCsvColumnRules(_currentProfile?.CsvColumnRules)
         };
+    }
+
+    private void BtnSelectExcelSheet_Click(object? sender, EventArgs e)
+    {
+        if (!IsExcelInput(txtInput.Text))
+        {
+            return;
+        }
+
+        EnsureExcelSheetSelection(txtInput.Text, interactive: true, forceSelection: true);
+        UpdateExcelSheetButton();
+    }
+
+    private void EnsureExcelSheetSelection(string filePath, bool interactive, bool forceSelection = false)
+    {
+        if (!IsExcelInput(filePath))
+        {
+            if (_currentProfile is not null)
+            {
+                _currentProfile.ExcelSheetName = string.Empty;
+            }
+
+            return;
+        }
+
+        var sheets = _excelWorkbookService.ListSheets(filePath).Select(x => x.Name).ToList();
+        if (sheets.Count == 0)
+        {
+            throw new InvalidOperationException(_localization.Text("ExcelSheetPicker.NoSheets"));
+        }
+
+        var currentSheet = _currentProfile?.ExcelSheetName ?? string.Empty;
+        if (!forceSelection && !string.IsNullOrWhiteSpace(currentSheet) && sheets.Contains(currentSheet, StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!interactive)
+        {
+            if (_currentProfile is not null)
+            {
+                _currentProfile.ExcelSheetName = sheets[0];
+            }
+
+            return;
+        }
+
+        if (sheets.Count == 1 && !forceSelection)
+        {
+            if (_currentProfile is not null)
+            {
+                _currentProfile.ExcelSheetName = sheets[0];
+            }
+
+            return;
+        }
+
+        using var form = new ExcelSheetPickerForm(sheets, currentSheet, _localization.CurrentLanguage);
+        if (form.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        if (_currentProfile is not null)
+        {
+            _currentProfile.ExcelSheetName = form.SelectedSheetName;
+        }
+    }
+
+    private void UpdateExcelSheetButton()
+    {
+        btnSelectExcelSheet.Enabled = IsExcelInput(txtInput.Text);
+        btnSelectExcelSheet.Text = BuildExcelSheetButtonText();
+    }
+
+    private string BuildExcelSheetButtonText()
+    {
+        var prefix = _localization.Text("Main.ExcelSheet");
+        var sheetName = GetEffectiveExcelSheetName();
+        return string.IsNullOrWhiteSpace(sheetName) ? prefix : $"{prefix}: {sheetName}";
+    }
+
+    private string GetEffectiveExcelSheetName()
+    {
+        return _currentProfile?.ExcelSheetName ?? string.Empty;
+    }
+
+    private static bool IsExcelInput(string? filePath)
+    {
+        return string.Equals(Path.GetExtension(filePath), ".xlsx", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string GetPreferredOutputExtension(string inputFilePath)
+    {
+        return IsExcelInput(inputFilePath) ? ".csv" : Path.GetExtension(inputFilePath);
+    }
+
+    private void BtnEditCsvColumns_Click(object? sender, EventArgs e)
+    {
+        if (_currentProfile is null)
+        {
+            return;
+        }
+
+        using var form = new CsvColumnRulesForm(_currentProfile.CsvColumnRules, _localization.CurrentLanguage);
+        if (form.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        _currentProfile.CsvColumnRules = CloneCsvColumnRules(form.Rules);
+        RefreshActiveRules();
     }
 
     private void BtnReloadRules_Click(object? sender, EventArgs e)
@@ -1065,7 +1314,7 @@ public partial class MainForm : Form
 
     private void BtnEditRules_Click(object? sender, EventArgs e)
     {
-        using var form = new RuleEditorForm(_rules);
+        using var form = new RuleEditorForm(_rules, _ruleRepository.RuleFileName);
         if (form.ShowDialog(this) == DialogResult.OK)
         {
             _rules = form.Rules.ToList();
@@ -1304,7 +1553,22 @@ public partial class MainForm : Form
             return;
         }
 
-        using var form = new BatchAddRulesForm(entries);
+        var suggestedEntries = _replacementSuggestionService.CreateSuggestions(entries);
+        if (suggestedEntries.All(entry => string.IsNullOrWhiteSpace(entry.SuggestedReplacement)))
+        {
+            MessageBox.Show(
+                _localization.Text("SuggestionRules.NoSuggestions"),
+                _localization.Text("SuggestionRules.Title"),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+
+        using var form = new BatchAddRulesForm(
+            suggestedEntries,
+            titleKey: "SuggestionRules.Title",
+            defaultCategory: _localization.Text("SuggestionRules.DefaultCategory"),
+            defaultNote: _localization.Text("SuggestionRules.DefaultNote"));
         if (form.ShowDialog(this) != DialogResult.OK)
         {
             return;
@@ -1361,6 +1625,56 @@ public partial class MainForm : Form
     private bool RuleExists(ReplacementRule rule)
     {
         return _rules.Any(existing => existing.RuleType == rule.RuleType && existing.Source == rule.Source);
+    }
+
+    private string FormatCsvColumnRulesSummary(IReadOnlyList<CsvColumnRule>? rules)
+    {
+        if (rules is null || rules.Count == 0)
+        {
+            return _localization.Text("Confirmation.None");
+        }
+
+        var items = rules
+            .OrderBy(rule => rule.ColumnIndex)
+            .Take(4)
+            .Select(rule =>
+            {
+                var parts = new List<string> { (rule.ColumnIndex + 1).ToString() };
+                if (rule.DisableRuleReplacement)
+                {
+                    parts.Add(_localization.Text("CsvColumns.DisableRules"));
+                }
+                else if (!string.IsNullOrWhiteSpace(rule.AllowedCategories))
+                {
+                    parts.Add(rule.AllowedCategories);
+                }
+
+                if (!string.IsNullOrWhiteSpace(rule.FallbackMode))
+                {
+                    parts.Add($"fb={rule.FallbackMode}");
+                }
+
+                return string.Join(":", parts);
+            })
+            .ToList();
+
+        if (rules.Count > 4)
+        {
+            items.Add($"+{rules.Count - 4}");
+        }
+
+        return string.Join(" / ", items);
+    }
+
+    private static List<CsvColumnRule> CloneCsvColumnRules(IReadOnlyList<CsvColumnRule>? rules)
+    {
+        return rules?.Select(rule => new CsvColumnRule
+        {
+            ColumnIndex = rule.ColumnIndex,
+            DisableRuleReplacement = rule.DisableRuleReplacement,
+            AllowedCategories = rule.AllowedCategories,
+            FallbackMode = rule.FallbackMode
+        }).ToList() ?? [];
     }
 
     private void RenderDiff(IReadOnlyList<DiffLineEntry> diffLines)
@@ -1531,6 +1845,255 @@ public partial class MainForm : Form
     private readonly record struct TextRange(int Start, int Length);
 
     private sealed record LanguageItem(string Code, string DisplayName);
+
+    private void MainForm_Resize(object? sender, EventArgs e)
+    {
+        ApplyAdaptiveLayout();
+    }
+
+    private void MainForm_Shown(object? sender, EventArgs e)
+    {
+        BeginInvoke(new Action(ApplyAdaptiveLayout));
+    }
+
+    private void ApplyAdaptiveLayout()
+    {
+        if (!IsHandleCreated)
+        {
+            return;
+        }
+
+        SuspendLayout();
+        tabLogs.SuspendLayout();
+        tabSummary.SuspendLayout();
+        try
+        {
+            LayoutHeaderArea();
+            LayoutStatusAndTabs();
+            UpdateTabHeaderLayout();
+            LayoutLogTab();
+            LayoutSummaryTab();
+        }
+        finally
+        {
+            tabSummary.ResumeLayout();
+            tabLogs.ResumeLayout();
+            ResumeLayout();
+        }
+    }
+
+    private void LayoutHeaderArea()
+    {
+        const int margin = 20;
+        const int top = 20;
+        const int rowGap = 14;
+        const int buttonGap = 10;
+        const int pairGap = 18;
+        const int rowHeight = 34;
+        const int smallButtonMin = 88;
+        const int mediumButtonMin = 118;
+
+        var labelWidth = Math.Max(
+            Math.Max(GetLabelWidth(lblInput), GetLabelWidth(lblOutput)),
+            Math.Max(GetLabelWidth(lblInputEncoding), GetLabelWidth(lblProfile))) + 10;
+        var contentLeft = margin + labelWidth + 16;
+        var right = ClientSize.Width - margin;
+        var availableWidth = Math.Max(980, ClientSize.Width - (margin * 2));
+
+        var y = top;
+
+        var browseInputWidth = GetButtonWidth(btnBrowseInput, smallButtonMin);
+        var sheetWidth = GetButtonWidth(btnSelectExcelSheet, 106);
+        var inputButtonsWidth = browseInputWidth + buttonGap + sheetWidth;
+        var inputTextWidth = right - contentLeft - inputButtonsWidth - buttonGap;
+
+        PlaceLabel(lblInput, margin, y, labelWidth, rowHeight);
+        txtInput.SetBounds(contentLeft, y, Math.Max(320, inputTextWidth), rowHeight);
+        btnSelectExcelSheet.SetBounds(txtInput.Right + buttonGap, y, sheetWidth, rowHeight);
+        btnBrowseInput.SetBounds(btnSelectExcelSheet.Right + buttonGap, y, browseInputWidth, rowHeight);
+
+        y += rowHeight + rowGap;
+
+        var browseOutputWidth = GetButtonWidth(btnBrowseOutput, smallButtonMin);
+        var renameWidth = GetButtonWidth(btnChangeOutputName, 106);
+        var outputButtonsWidth = browseOutputWidth + buttonGap + renameWidth;
+        var outputTextWidth = right - contentLeft - outputButtonsWidth - buttonGap;
+
+        PlaceLabel(lblOutput, margin, y, labelWidth, rowHeight);
+        txtOutput.SetBounds(contentLeft, y, Math.Max(320, outputTextWidth), rowHeight);
+        btnChangeOutputName.SetBounds(txtOutput.Right + buttonGap, y, renameWidth, rowHeight);
+        btnBrowseOutput.SetBounds(btnChangeOutputName.Right + buttonGap, y, browseOutputWidth, rowHeight);
+
+        y += rowHeight + rowGap;
+
+        var runWidth = GetButtonWidth(btnRun, smallButtonMin);
+        var previewWidth = GetButtonWidth(btnPreview, smallButtonMin);
+        var checkWidth = GetButtonWidth(btnCheck, smallButtonMin);
+        var actionTotalWidth = runWidth + previewWidth + checkWidth + (buttonGap * 2);
+        var actionStart = right - actionTotalWidth;
+
+        var x = margin;
+        x = PlaceLabeledCombo(lblInputEncoding, cmbInputEncoding, x, y, 120, rowHeight, pairGap);
+        btnDetectInputEncoding.SetBounds(x, y, GetButtonWidth(btnDetectInputEncoding, 102), rowHeight);
+        x = btnDetectInputEncoding.Right + pairGap;
+        x = PlaceLabeledCombo(lblOutputEncoding, cmbOutputEncoding, x, y, 120, rowHeight, pairGap);
+        x = PlaceLabeledCombo(lblFallback, cmbFallback, x, y, 140, rowHeight, pairGap);
+
+        btnCheck.SetBounds(actionStart, y, checkWidth, rowHeight);
+        btnPreview.SetBounds(btnCheck.Right + buttonGap, y, previewWidth, rowHeight);
+        btnRun.SetBounds(btnPreview.Right + buttonGap, y, runWidth, rowHeight);
+
+        y += rowHeight + rowGap;
+
+        x = margin;
+        x = PlaceLabeledCombo(lblProfile, cmbProfile, x, y, 180, rowHeight, pairGap);
+        btnSaveProfile.SetBounds(x, y, GetButtonWidth(btnSaveProfile, mediumButtonMin), rowHeight);
+        x = btnSaveProfile.Right + buttonGap;
+        btnCloneProfile.SetBounds(x, y, GetButtonWidth(btnCloneProfile, mediumButtonMin), rowHeight);
+        x = btnCloneProfile.Right + buttonGap;
+        btnBatchRun.SetBounds(x, y, GetButtonWidth(btnBatchRun, 132), rowHeight);
+        x = btnBatchRun.Right + buttonGap;
+        btnEditCsvColumns.SetBounds(x, y, GetButtonWidth(btnEditCsvColumns, 112), rowHeight);
+
+        var confirmWidth = GetCheckWidth(chkConfirmBeforeRun);
+        chkConfirmBeforeRun.SetBounds(Math.Max(btnEditCsvColumns.Right + pairGap, right - confirmWidth), y + 7, confirmWidth, 22);
+
+        y += rowHeight + rowGap;
+
+        var languageLabelWidth = GetLabelWidth(lblLanguage) + 6;
+        var languageComboWidth = Math.Max(96, TextRenderer.MeasureText("English", cmbLanguage.Font).Width + 34);
+        var openProfileWidth = GetButtonWidth(btnOpenProfileLocation, 170);
+        var rightClusterWidth = openProfileWidth + buttonGap + languageComboWidth + 8 + languageLabelWidth;
+        var rightClusterLeft = right - rightClusterWidth;
+
+        x = margin;
+        btnReloadRules.SetBounds(x, y, GetButtonWidth(btnReloadRules, 120), rowHeight);
+        x = btnReloadRules.Right + buttonGap;
+        btnEditRules.SetBounds(x, y, GetButtonWidth(btnEditRules, 136), rowHeight);
+        x = btnEditRules.Right + buttonGap;
+        btnExportSettings.SetBounds(x, y, GetButtonWidth(btnExportSettings, 132), rowHeight);
+        x = btnExportSettings.Right + buttonGap;
+        btnImportSettings.SetBounds(x, y, GetButtonWidth(btnImportSettings, 132), rowHeight);
+        x = btnImportSettings.Right + buttonGap;
+        btnBackupHistory.SetBounds(x, y, GetButtonWidth(btnBackupHistory, 128), rowHeight);
+
+        lblLanguage.SetBounds(rightClusterLeft, y + 8, languageLabelWidth, 20);
+        cmbLanguage.SetBounds(lblLanguage.Right + 8, y + 2, languageComboWidth, rowHeight - 4);
+        btnOpenProfileLocation.SetBounds(cmbLanguage.Right + buttonGap, y, openProfileWidth, rowHeight);
+
+        lblRuleStatus.SetBounds(margin, y + rowHeight + 10, availableWidth, 22);
+    }
+
+    private void LayoutStatusAndTabs()
+    {
+        const int margin = 20;
+
+        var ruleStatusBottom = lblRuleStatus.Bottom;
+        tabControl.SetBounds(margin, ruleStatusBottom + 10, ClientSize.Width - (margin * 2), ClientSize.Height - ruleStatusBottom - 102);
+        lblResult.SetBounds(margin, tabControl.Bottom + 10, ClientSize.Width - (margin * 2), 24);
+        var cancelWidth = GetButtonWidth(btnCancelProcessing, 126);
+        btnCancelProcessing.SetBounds(ClientSize.Width - margin - cancelWidth, lblResult.Bottom + 6, cancelWidth, 30);
+        progressProcessing.SetBounds(margin, lblResult.Bottom + 10, btnCancelProcessing.Left - margin - 12, 20);
+
+        if (!btnCancelProcessing.Visible)
+        {
+            progressProcessing.SetBounds(margin, lblResult.Bottom + 10, ClientSize.Width - (margin * 2), 20);
+        }
+    }
+
+    private void LayoutLogTab()
+    {
+        const int margin = 10;
+        const int gap = 8;
+        const int rowHeight = 30;
+        const int exportButtonHeight = 34;
+        var top = 10;
+        var clearWidth = GetButtonWidth(btnClearLogFilters, 92);
+        var exportWidth = GetButtonWidth(btnExportLogsCsv, 132);
+        var reportWidth = GetButtonWidth(btnExportReport, 142);
+
+        var x = margin;
+        x = PlaceTabLabeledCombo(lblLogSearch, txtLogSearch, x, top, 148, rowHeight, gap);
+        x = PlaceTabLabeledCombo(lblLogStatus, cmbLogStatusFilter, x, top, 128, rowHeight, gap);
+        x = PlaceTabLabeledCombo(lblLogRuleType, cmbLogRuleTypeFilter, x, top, 128, rowHeight, gap);
+        x = PlaceTabLabeledCombo(lblLogCategory, cmbLogCategoryFilter, x, top, 138, rowHeight, gap);
+        btnClearLogFilters.SetBounds(tabLogs.ClientSize.Width - margin - clearWidth, top, clearWidth, rowHeight);
+
+        btnExportLogsCsv.SetBounds(margin, top + rowHeight + 6, exportWidth, exportButtonHeight);
+        btnExportReport.SetBounds(btnExportLogsCsv.Right + gap, top + rowHeight + 6, reportWidth, exportButtonHeight);
+        lblLogFilterStatus.SetBounds(tabLogs.ClientSize.Width - 220 - margin, top + rowHeight + 10, 220, 20);
+        gridLogs.SetBounds(margin, btnExportLogsCsv.Bottom + 6, tabLogs.ClientSize.Width - (margin * 2), tabLogs.ClientSize.Height - btnExportLogsCsv.Bottom - 16);
+    }
+
+    private void UpdateTabHeaderLayout()
+    {
+        using var tabFont = new Font("Segoe UI Semibold", 9F, FontStyle.Bold, GraphicsUnit.Point);
+
+        var maxTabTextWidth = new[]
+        {
+            tabLogs.Text,
+            tabSummary.Text,
+            tabDiff.Text,
+            tabBatchSummary.Text
+        }
+            .Select(text => TextRenderer.MeasureText(text, tabFont).Width)
+            .DefaultIfEmpty(132)
+            .Max();
+
+        var tabWidth = Math.Max(132, maxTabTextWidth + 34);
+        var tabHeight = Math.Max(30, tabControl.ItemSize.Height);
+
+        tabControl.ItemSize = new Size(tabWidth, tabHeight);
+    }
+
+    private void LayoutSummaryTab()
+    {
+        const int margin = 8;
+        const int gap = 8;
+        const int buttonHeight = 30;
+        var bottomY = tabSummary.ClientSize.Height - margin - buttonHeight;
+        gridSummary.SetBounds(margin, margin, tabSummary.ClientSize.Width - (margin * 2), bottomY - (margin * 2));
+        btnAddFromSummary.SetBounds(margin, bottomY, GetButtonWidth(btnAddFromSummary, 186), buttonHeight);
+        btnBatchAddFromSummary.SetBounds(btnAddFromSummary.Right + gap, bottomY, GetButtonWidth(btnBatchAddFromSummary, 212), buttonHeight);
+        btnExportSummaryCsv.SetBounds(btnBatchAddFromSummary.Right + gap, bottomY, GetButtonWidth(btnExportSummaryCsv, 128), buttonHeight);
+    }
+
+    private int PlaceLabeledCombo(Label label, Control control, int x, int y, int controlWidth, int height, int gapAfter)
+    {
+        var labelWidth = GetLabelWidth(label) + 6;
+        PlaceLabel(label, x, y, labelWidth, height);
+        control.SetBounds(label.Right + 8, y + 2, controlWidth, height - 4);
+        return control.Right + gapAfter;
+    }
+
+    private int PlaceTabLabeledCombo(Label label, Control control, int x, int y, int controlWidth, int height, int gapAfter)
+    {
+        label.AutoSize = true;
+        label.Location = new Point(x, y + 7);
+        control.SetBounds(label.Right + 6, y + 2, controlWidth, height - 4);
+        return control.Right + gapAfter;
+    }
+
+    private void PlaceLabel(Label label, int x, int y, int width, int height)
+    {
+        label.AutoSize = false;
+        label.SetBounds(x, y + 7, width, height - 10);
+    }
+
+    private int GetLabelWidth(Label label)
+    {
+        return TextRenderer.MeasureText(label.Text, label.Font).Width;
+    }
+
+    private int GetButtonWidth(Button button, int minWidth)
+    {
+        return Math.Max(minWidth, TextRenderer.MeasureText(button.Text, button.Font).Width + 28);
+    }
+
+    private int GetCheckWidth(CheckBox checkBox)
+    {
+        return TextRenderer.MeasureText(checkBox.Text, checkBox.Font).Width + 28;
+    }
 }
 
 

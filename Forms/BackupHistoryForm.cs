@@ -21,6 +21,7 @@ public partial class BackupHistoryForm : Form
     public BackupHistoryForm(IReadOnlyList<BackupHistoryEntry> entries)
     {
         InitializeComponent();
+        ModernUiTheme.Apply(this);
         ApplyLocalization(entries.Count);
         gridHistory.AutoGenerateColumns = false;
         gridHistory.DataSource = entries;

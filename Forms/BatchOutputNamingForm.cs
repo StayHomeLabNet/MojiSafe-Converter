@@ -13,6 +13,7 @@ public partial class BatchOutputNamingForm : Form
     public BatchOutputNamingForm()
     {
         InitializeComponent();
+        ModernUiTheme.Apply(this);
         ApplyLocalization();
         LoadPresets();
         cmbPattern.SelectedIndex = 0;

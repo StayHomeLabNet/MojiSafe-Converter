@@ -25,6 +25,7 @@ public sealed class FileProcessor
     private readonly LogSummaryService _summaryService = new();
     private readonly LogWriter _logWriter = new();
     private readonly BatchOutputPathService _batchOutputPathService = new();
+    private readonly ExcelWorkbookService _excelWorkbookService = new();
 
     public ProcessingResult Process(
         ProcessingOptions options,
@@ -99,7 +100,8 @@ public sealed class FileProcessor
                 OutputFilePath = outputFilePath,
                 InputEncodingName = baseOptions.InputEncodingName,
                 OutputEncodingName = baseOptions.OutputEncodingName,
-                FallbackMode = baseOptions.FallbackMode
+                FallbackMode = baseOptions.FallbackMode,
+                ExcelSheetName = baseOptions.ExcelSheetName
             };
 
             try
@@ -197,6 +199,10 @@ public sealed class FileProcessor
         {
             ProcessCsv(options, rules, inputEncoding, outputEncoding, strictOutputEncoding, logs, diffLines, previewOnly, progress, cancellationToken);
         }
+        else if (extension == ".xlsx")
+        {
+            ProcessExcel(options, rules, outputEncoding, strictOutputEncoding, logs, diffLines, previewOnly, progress, cancellationToken);
+        }
         else
         {
             ProcessText(options, rules, inputEncoding, outputEncoding, strictOutputEncoding, logs, diffLines, previewOnly, progress, cancellationToken);
@@ -290,6 +296,13 @@ public sealed class FileProcessor
         IProgress<ProcessingProgress>? progress,
         CancellationToken cancellationToken)
     {
+        var columnRules = options.CsvColumnRules
+            .Where(rule => rule.ColumnIndex >= 0)
+            .GroupBy(rule => rule.ColumnIndex)
+            .ToDictionary(group => group.Key, group => group.First());
+        var ruleCache = new Dictionary<int, IReadOnlyList<ReplacementRule>>();
+        var optionCache = new Dictionary<int, ProcessingOptions>();
+
         using var parser = new TextFieldParser(options.InputFilePath, inputEncoding)
         {
             TextFieldType = FieldType.Delimited,
@@ -307,7 +320,10 @@ public sealed class FileProcessor
             var replacedFields = new string[fields.Length];
             for (var i = 0; i < fields.Length; i++)
             {
-                replacedFields[i] = _textReplacer.Replace(fields[i], rules, options, strictOutputEncoding, options.InputFilePath, lineNumber, i, logs);
+                var columnRule = columnRules.TryGetValue(i, out var currentColumnRule) ? currentColumnRule : null;
+                var effectiveRules = ResolveColumnRules(i, rules, columnRule, ruleCache);
+                var effectiveOptions = ResolveColumnOptions(i, options, columnRule, optionCache);
+                replacedFields[i] = _textReplacer.Replace(fields[i], effectiveRules, effectiveOptions, strictOutputEncoding, options.InputFilePath, lineNumber, i, logs);
             }
 
             var originalLine = string.Join(",", fields.Select(EscapeCsv));
@@ -326,6 +342,69 @@ public sealed class FileProcessor
             }
 
             lineNumber++;
+        }
+    }
+
+    private void ProcessExcel(
+        ProcessingOptions options,
+        IReadOnlyList<ReplacementRule> rules,
+        Encoding outputEncoding,
+        Encoding strictOutputEncoding,
+        IList<ReplacementLogEntry> logs,
+        IList<DiffLineEntry> diffLines,
+        bool previewOnly,
+        IProgress<ProcessingProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        var sheetName = _excelWorkbookService.ResolveSheetName(options.InputFilePath, options.ExcelSheetName);
+        var rows = _excelWorkbookService.ReadSheetRows(options.InputFilePath, sheetName);
+        var effectiveOptions = new ProcessingOptions
+        {
+            InputFilePath = options.InputFilePath,
+            OutputFilePath = options.OutputFilePath,
+            InputEncodingName = options.InputEncodingName,
+            OutputEncodingName = options.OutputEncodingName,
+            FallbackMode = options.FallbackMode,
+            ExcelSheetName = sheetName,
+            CsvColumnRules = options.CsvColumnRules
+        };
+
+        var columnRules = effectiveOptions.CsvColumnRules
+            .Where(rule => rule.ColumnIndex >= 0)
+            .GroupBy(rule => rule.ColumnIndex)
+            .ToDictionary(group => group.Key, group => group.First());
+        var ruleCache = new Dictionary<int, IReadOnlyList<ReplacementRule>>();
+        var optionCache = new Dictionary<int, ProcessingOptions>();
+
+        using var writer = previewOnly ? TextWriter.Null : new StreamWriter(options.OutputFilePath, false, outputEncoding);
+        for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var fields = rows[rowIndex];
+            var replacedFields = new string[fields.Length];
+            for (var i = 0; i < fields.Length; i++)
+            {
+                var columnRule = columnRules.TryGetValue(i, out var currentColumnRule) ? currentColumnRule : null;
+                var effectiveRules = ResolveColumnRules(i, rules, columnRule, ruleCache);
+                var currentOptions = ResolveColumnOptions(i, effectiveOptions, columnRule, optionCache);
+                replacedFields[i] = _textReplacer.Replace(fields[i], effectiveRules, currentOptions, strictOutputEncoding, options.InputFilePath, rowIndex + 1, i, logs);
+            }
+
+            var originalLine = string.Join(",", fields.Select(EscapeCsv));
+            var replacedLine = string.Join(",", replacedFields.Select(EscapeCsv));
+            AddDiffLineIfChanged(diffLines, options.InputFilePath, rowIndex + 1, originalLine, replacedLine);
+            writer.WriteLine(replacedLine);
+
+            if ((rowIndex + 1) % 200 == 0)
+            {
+                progress?.Report(new ProcessingProgress
+                {
+                    Stage = previewOnly ? "プレビュー中" : "変換中",
+                    CurrentFilePath = options.InputFilePath,
+                    Current = rowIndex + 1,
+                    IsIndeterminate = true
+                });
+            }
         }
     }
 
@@ -348,5 +427,68 @@ public sealed class FileProcessor
     private static string EscapeCsv(string field)
     {
         return "\"" + field.Replace("\"", "\"\"") + "\"";
+    }
+
+    private static IReadOnlyList<ReplacementRule> ResolveColumnRules(
+        int columnIndex,
+        IReadOnlyList<ReplacementRule> rules,
+        CsvColumnRule? columnRule,
+        IDictionary<int, IReadOnlyList<ReplacementRule>> cache)
+    {
+        if (cache.TryGetValue(columnIndex, out var cached))
+        {
+            return cached;
+        }
+
+        IReadOnlyList<ReplacementRule> filteredRules;
+        if (columnRule is null)
+        {
+            filteredRules = rules;
+        }
+        else if (columnRule.DisableRuleReplacement)
+        {
+            filteredRules = [];
+        }
+        else
+        {
+            var allowedCategories = columnRule.GetAllowedCategoryList();
+            filteredRules = allowedCategories.Count == 0
+                ? rules
+                : rules.Where(rule => allowedCategories.Contains(rule.Category, StringComparer.OrdinalIgnoreCase)).ToList();
+        }
+
+        cache[columnIndex] = filteredRules;
+        return filteredRules;
+    }
+
+    private static ProcessingOptions ResolveColumnOptions(
+        int columnIndex,
+        ProcessingOptions options,
+        CsvColumnRule? columnRule,
+        IDictionary<int, ProcessingOptions> cache)
+    {
+        if (cache.TryGetValue(columnIndex, out var cached))
+        {
+            return cached;
+        }
+
+        if (columnRule is null || string.IsNullOrWhiteSpace(columnRule.FallbackMode))
+        {
+            cache[columnIndex] = options;
+            return options;
+        }
+
+        var effectiveOptions = new ProcessingOptions
+        {
+            InputFilePath = options.InputFilePath,
+            OutputFilePath = options.OutputFilePath,
+            InputEncodingName = options.InputEncodingName,
+            OutputEncodingName = options.OutputEncodingName,
+            FallbackMode = columnRule.GetEffectiveFallbackMode(options.FallbackMode),
+            ExcelSheetName = options.ExcelSheetName,
+            CsvColumnRules = options.CsvColumnRules
+        };
+        cache[columnIndex] = effectiveOptions;
+        return effectiveOptions;
     }
 }

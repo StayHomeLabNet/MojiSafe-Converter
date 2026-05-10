@@ -10,6 +10,7 @@ public sealed class RuleHistoryDiffEntry
     public string MatchType { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
     public string Note { get; set; } = string.Empty;
+    public string Details { get; set; } = string.Empty;
     public int OldPriority { get; set; }
     public int NewPriority { get; set; }
     public bool OldEnabled { get; set; }

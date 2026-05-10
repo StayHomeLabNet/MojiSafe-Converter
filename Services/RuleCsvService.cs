@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.VisualBasic.FileIO;
 using MojiSafe_Converter.Models;
 
@@ -150,6 +151,19 @@ public sealed class RuleCsvService
             return false;
         }
 
+        if (rule.RuleType == RuleTypes.Regex)
+        {
+            try
+            {
+                _ = new Regex(rule.Source, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+            }
+            catch (Exception ex)
+            {
+                error = $"{lineNumber}行目: Regex パターンが不正です。{ex.Message}";
+                return false;
+            }
+        }
+
         if (!int.TryParse(fields[7], out var priority))
         {
             error = $"{lineNumber}行目: Priority が数値ではありません。";
@@ -170,6 +184,11 @@ public sealed class RuleCsvService
 
     private static string NormalizeRuleType(string value)
     {
+        if (value.Trim().Equals(RuleTypes.Regex, StringComparison.OrdinalIgnoreCase))
+        {
+            return RuleTypes.Regex;
+        }
+
         return value.Trim().Equals(RuleTypes.String, StringComparison.OrdinalIgnoreCase)
             ? RuleTypes.String
             : RuleTypes.Character;

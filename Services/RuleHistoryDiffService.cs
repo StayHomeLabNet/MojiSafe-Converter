@@ -23,9 +23,9 @@ public sealed class RuleHistoryDiffService
                 continue;
             }
 
-            if (!string.Equals(oldRule.Target, newRule.Target, StringComparison.Ordinal))
+            if (HasChanges(oldRule, newRule))
             {
-                entries.Add(CreateTargetChanged(oldRule, newRule));
+                entries.Add(CreateUpdated(oldRule, newRule));
             }
         }
 
@@ -82,11 +82,11 @@ public sealed class RuleHistoryDiffService
         };
     }
 
-    private static RuleHistoryDiffEntry CreateTargetChanged(ReplacementRule oldRule, ReplacementRule newRule)
+    private static RuleHistoryDiffEntry CreateUpdated(ReplacementRule oldRule, ReplacementRule newRule)
     {
         return new RuleHistoryDiffEntry
         {
-            ChangeType = "Target変更",
+            ChangeType = "変更",
             Source = newRule.Source,
             OldTarget = oldRule.Target,
             NewTarget = newRule.Target,
@@ -94,6 +94,7 @@ public sealed class RuleHistoryDiffService
             MatchType = newRule.MatchType,
             Category = newRule.Category,
             Note = newRule.Note,
+            Details = BuildDetails(oldRule, newRule),
             OldPriority = oldRule.Priority,
             NewPriority = newRule.Priority,
             OldEnabled = oldRule.Enabled,
@@ -107,8 +108,48 @@ public sealed class RuleHistoryDiffService
         {
             "追加" => 0,
             "削除" => 1,
-            "Target変更" => 2,
+            "変更" => 2,
             _ => 9
         };
+    }
+
+    private static bool HasChanges(ReplacementRule oldRule, ReplacementRule newRule)
+    {
+        return !string.Equals(oldRule.Target, newRule.Target, StringComparison.Ordinal)
+               || oldRule.Priority != newRule.Priority
+               || oldRule.Enabled != newRule.Enabled
+               || !string.Equals(oldRule.Category, newRule.Category, StringComparison.Ordinal)
+               || !string.Equals(oldRule.Note, newRule.Note, StringComparison.Ordinal);
+    }
+
+    private static string BuildDetails(ReplacementRule oldRule, ReplacementRule newRule)
+    {
+        var changed = new List<string>();
+        if (!string.Equals(oldRule.Target, newRule.Target, StringComparison.Ordinal))
+        {
+            changed.Add("Target");
+        }
+
+        if (oldRule.Priority != newRule.Priority)
+        {
+            changed.Add("Priority");
+        }
+
+        if (oldRule.Enabled != newRule.Enabled)
+        {
+            changed.Add("Enabled");
+        }
+
+        if (!string.Equals(oldRule.Category, newRule.Category, StringComparison.Ordinal))
+        {
+            changed.Add("Category");
+        }
+
+        if (!string.Equals(oldRule.Note, newRule.Note, StringComparison.Ordinal))
+        {
+            changed.Add("Note");
+        }
+
+        return string.Join(", ", changed);
     }
 }

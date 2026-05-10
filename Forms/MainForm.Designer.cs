@@ -11,14 +11,17 @@ partial class MainForm
     private ComboBox cmbOutputEncoding = null!;
     private ComboBox cmbFallback = null!;
     private Button btnBrowseInput = null!;
+    private Button btnSelectExcelSheet = null!;
     private Button btnBrowseOutput = null!;
     private Button btnDetectInputEncoding = null!;
     private Button btnChangeOutputName = null!;
     private Button btnRun = null!;
+    private Button btnCheck = null!;
     private Button btnPreview = null!;
     private Button btnBatchRun = null!;
     private Button btnSaveProfile = null!;
     private Button btnCloneProfile = null!;
+    private Button btnEditCsvColumns = null!;
     private Button btnReloadRules = null!;
     private Button btnEditRules = null!;
     private Button btnExportSettings = null!;
@@ -57,6 +60,7 @@ partial class MainForm
     private ComboBox cmbLogCategoryFilter = null!;
     private Button btnClearLogFilters = null!;
     private Button btnExportLogsCsv = null!;
+    private Button btnExportReport = null!;
     private Button btnExportSummaryCsv = null!;
     private Label lblLogFilterStatus = null!;
     private SplitContainer splitDiff = null!;
@@ -86,14 +90,17 @@ partial class MainForm
         cmbOutputEncoding = new ComboBox();
         cmbFallback = new ComboBox();
         btnBrowseInput = new Button();
+        btnSelectExcelSheet = new Button();
         btnBrowseOutput = new Button();
         btnDetectInputEncoding = new Button();
         btnChangeOutputName = new Button();
         btnRun = new Button();
+        btnCheck = new Button();
         btnPreview = new Button();
         btnBatchRun = new Button();
         btnSaveProfile = new Button();
         btnCloneProfile = new Button();
+        btnEditCsvColumns = new Button();
         btnReloadRules = new Button();
         btnEditRules = new Button();
         btnExportSettings = new Button();
@@ -132,6 +139,7 @@ partial class MainForm
         cmbLogCategoryFilter = new ComboBox();
         btnClearLogFilters = new Button();
         btnExportLogsCsv = new Button();
+        btnExportReport = new Button();
         btnExportSummaryCsv = new Button();
         lblLogFilterStatus = new Label();
         splitDiff = new SplitContainer();
@@ -183,7 +191,7 @@ partial class MainForm
         txtInput.AllowDrop = true;
         txtInput.Location = new Point(112, 14);
         txtInput.Name = "txtInput";
-        txtInput.Size = new Size(780, 23);
+        txtInput.Size = new Size(670, 23);
         txtInput.DragDrop += TxtInput_DragDrop;
         txtInput.DragEnter += TxtInput_DragEnter;
         // 
@@ -201,6 +209,12 @@ partial class MainForm
         btnBrowseInput.Size = new Size(84, 27);
         btnBrowseInput.Text = "選択";
         btnBrowseInput.Click += BtnBrowseInput_Click;
+        btnSelectExcelSheet.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        btnSelectExcelSheet.Enabled = false;
+        btnSelectExcelSheet.Location = new Point(788, 12);
+        btnSelectExcelSheet.Size = new Size(104, 27);
+        btnSelectExcelSheet.Text = "シート";
+        btnSelectExcelSheet.Click += BtnSelectExcelSheet_Click;
         btnBrowseOutput.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         btnBrowseOutput.Location = new Point(898, 48);
         btnBrowseOutput.Size = new Size(84, 27);
@@ -231,12 +245,12 @@ partial class MainForm
         cmbOutputEncoding.SelectedIndex = 1;
         cmbFallback.DropDownStyle = ComboBoxStyle.DropDownList;
         cmbFallback.Items.AddRange(new object[] { "[U+XXXX]", "?", "〓", "Drop" });
-        cmbFallback.Location = new Point(710, 88);
-        cmbFallback.Size = new Size(96, 23);
+        cmbFallback.Location = new Point(650, 88);
+        cmbFallback.Size = new Size(110, 23);
         cmbFallback.SelectedIndex = 0;
         cmbProfile.DropDownStyle = ComboBoxStyle.DropDownList;
         cmbProfile.Location = new Point(112, 126);
-        cmbProfile.Size = new Size(180, 23);
+        cmbProfile.Size = new Size(150, 23);
         cmbProfile.SelectedIndexChanged += CmbProfile_SelectedIndexChanged;
         cmbLanguage.DropDownStyle = ComboBoxStyle.DropDownList;
         cmbLanguage.Location = new Point(712, 162);
@@ -245,6 +259,10 @@ partial class MainForm
         // 
         // action buttons
         // 
+        btnCheck.Location = new Point(766, 84);
+        btnCheck.Size = new Size(62, 31);
+        btnCheck.Text = "診断";
+        btnCheck.Click += BtnCheck_Click;
         btnRun.Location = new Point(912, 84);
         btnRun.Size = new Size(72, 31);
         btnRun.Text = "実行";
@@ -253,18 +271,22 @@ partial class MainForm
         btnPreview.Size = new Size(72, 31);
         btnPreview.Text = "プレビュー";
         btnPreview.Click += BtnPreview_Click;
-        btnBatchRun.Location = new Point(580, 122);
-        btnBatchRun.Size = new Size(130, 30);
+        btnBatchRun.Location = new Point(500, 122);
+        btnBatchRun.Size = new Size(110, 30);
         btnBatchRun.Text = "フォルダ一括処理";
         btnBatchRun.Click += BtnBatchRun_Click;
-        btnSaveProfile.Location = new Point(304, 122);
-        btnSaveProfile.Size = new Size(130, 30);
+        btnSaveProfile.Location = new Point(268, 122);
+        btnSaveProfile.Size = new Size(110, 30);
         btnSaveProfile.Text = "プロファイル保存";
         btnSaveProfile.Click += BtnSaveProfile_Click;
-        btnCloneProfile.Location = new Point(440, 122);
-        btnCloneProfile.Size = new Size(130, 30);
+        btnCloneProfile.Location = new Point(384, 122);
+        btnCloneProfile.Size = new Size(110, 30);
         btnCloneProfile.Text = "プロファイル複製";
         btnCloneProfile.Click += BtnCloneProfile_Click;
+        btnEditCsvColumns.Location = new Point(616, 122);
+        btnEditCsvColumns.Size = new Size(94, 30);
+        btnEditCsvColumns.Text = "CSV列設定";
+        btnEditCsvColumns.Click += BtnEditCsvColumns_Click;
         btnReloadRules.Location = new Point(12, 160);
         btnReloadRules.Size = new Size(110, 30);
         btnReloadRules.Text = "辞書再読込";
@@ -359,6 +381,7 @@ partial class MainForm
         tabLogs.Controls.Add(cmbLogCategoryFilter);
         tabLogs.Controls.Add(btnClearLogFilters);
         tabLogs.Controls.Add(btnExportLogsCsv);
+        tabLogs.Controls.Add(btnExportReport);
         tabLogs.Controls.Add(lblLogFilterStatus);
         tabLogs.Controls.Add(gridLogs);
         tabLogs.Location = new Point(4, 24);
@@ -409,6 +432,11 @@ partial class MainForm
         btnExportLogsCsv.Size = new Size(145, 25);
         btnExportLogsCsv.Text = "CSV出力";
         btnExportLogsCsv.Click += BtnExportLogsCsv_Click;
+        btnExportReport.Location = new Point(159, 35);
+        btnExportReport.Name = "btnExportReport";
+        btnExportReport.Size = new Size(145, 25);
+        btnExportReport.Text = "レポート出力";
+        btnExportReport.Click += BtnExportReport_Click;
         lblLogFilterStatus.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         lblLogFilterStatus.Location = new Point(780, 38);
         lblLogFilterStatus.Name = "lblLogFilterStatus";
@@ -543,9 +571,9 @@ partial class MainForm
         // 
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(994, 721);
-        Controls.AddRange(new Control[] { lblInput, txtInput, btnBrowseInput, lblOutput, txtOutput, btnChangeOutputName, btnBrowseOutput, lblInputEncoding, cmbInputEncoding, btnDetectInputEncoding, lblOutputEncoding, cmbOutputEncoding, lblFallback, cmbFallback, btnRun, btnPreview, lblProfile, cmbProfile, btnSaveProfile, btnCloneProfile, btnBatchRun, lblLanguage, cmbLanguage, chkConfirmBeforeRun, btnReloadRules, btnEditRules, btnExportSettings, btnImportSettings, btnBackupHistory, btnOpenProfileLocation, lblRuleStatus, tabControl, lblResult, progressProcessing, btnCancelProcessing });
-        MinimumSize = new Size(840, 620);
+        ClientSize = new Size(1220, 820);
+        Controls.AddRange(new Control[] { lblInput, txtInput, btnSelectExcelSheet, btnBrowseInput, lblOutput, txtOutput, btnChangeOutputName, btnBrowseOutput, lblInputEncoding, cmbInputEncoding, btnDetectInputEncoding, lblOutputEncoding, cmbOutputEncoding, lblFallback, cmbFallback, btnRun, btnCheck, btnPreview, lblProfile, cmbProfile, btnSaveProfile, btnCloneProfile, btnEditCsvColumns, btnBatchRun, lblLanguage, cmbLanguage, chkConfirmBeforeRun, btnReloadRules, btnEditRules, btnExportSettings, btnImportSettings, btnBackupHistory, btnOpenProfileLocation, lblRuleStatus, tabControl, lblResult, progressProcessing, btnCancelProcessing });
+        MinimumSize = new Size(1120, 760);
         Name = "MainForm";
         StartPosition = FormStartPosition.CenterScreen;
         Text = "MojiSafe Converter";

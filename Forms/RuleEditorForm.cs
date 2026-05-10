@@ -9,18 +9,27 @@ public partial class RuleEditorForm : Form
     private readonly RuleCsvService _ruleCsvService = new();
     private readonly RuleConflictService _ruleConflictService = new();
     private readonly RuleBackupService _ruleBackupService = new();
+    private readonly RuleTestService _ruleTestService = new();
+    private readonly RuleHistoryDiffService _ruleHistoryDiffService = new();
     private readonly LocalizationService _localization = LocalizationService.LoadFromSettings();
+    private readonly RuleTestRepository _ruleTestRepository;
     private readonly List<ReplacementRule> _rules;
+    private readonly List<ReplacementRule> _originalRules;
+    private List<RuleTestCase> _testCases = [];
     private readonly BindingList<ReplacementRule> _viewRules = [];
     private bool _refreshingFilters;
 
     public IReadOnlyList<ReplacementRule> Rules => _rules.Select(Clone).ToList();
 
-    public RuleEditorForm(IReadOnlyList<ReplacementRule> rules)
+    public RuleEditorForm(IReadOnlyList<ReplacementRule> rules, string ruleFileName = "replacement_rules.json")
     {
         InitializeComponent();
+        ModernUiTheme.Apply(this);
         ApplyLocalization();
+        _ruleTestRepository = new RuleTestRepository(ruleFileName);
         _rules = rules.Select(Clone).ToList();
+        _originalRules = rules.Select(Clone).ToList();
+        _testCases = _ruleTestRepository.Load();
         gridRules.AutoGenerateColumns = false;
         gridRules.DataSource = _viewRules;
         RefreshCategoryFilter();
@@ -42,6 +51,7 @@ public partial class RuleEditorForm : Form
         btnExportCsv.Text = _localization.Text("RuleEditor.ExportCsv");
         btnCheckConflicts.Text = _localization.Text("RuleEditor.CheckConflicts");
         btnSimulate.Text = _localization.Text("RuleEditor.Simulator");
+        btnRuleTests.Text = _localization.Text("RuleEditor.RuleTests");
         btnRestoreBackup.Text = _localization.Text("RuleEditor.RestoreBackup");
         btnSave.Text = _localization.Text("Common.Save");
         btnClose.Text = _localization.Text("Common.Close");
@@ -160,8 +170,27 @@ public partial class RuleEditorForm : Form
 
     private void BtnSimulate_Click(object? sender, EventArgs e)
     {
-        using var form = new RuleSimulationForm(_rules.ToList());
+        using var form = new RuleSimulationForm(_rules.ToList(), _testCases);
         form.ShowDialog(this);
+        if (!form.TestCasesChanged)
+        {
+            return;
+        }
+
+        _testCases = form.TestCases.ToList();
+        _ruleTestRepository.Save(_testCases);
+    }
+
+    private void BtnRuleTests_Click(object? sender, EventArgs e)
+    {
+        using var form = new RuleTestsForm(_testCases, _rules.ToList());
+        if (form.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        _testCases = form.TestCases.ToList();
+        _ruleTestRepository.Save(_testCases);
     }
 
     private void BtnRestoreBackup_Click(object? sender, EventArgs e)
@@ -236,6 +265,21 @@ public partial class RuleEditorForm : Form
 
     private void BtnSave_Click(object? sender, EventArgs e)
     {
+        if (!ValidateRuleTestsBeforeSave())
+        {
+            return;
+        }
+
+        var diffEntries = _ruleHistoryDiffService.Compare(_originalRules, _rules);
+        if (diffEntries.Count > 0)
+        {
+            using var diffForm = new RuleHistoryDiffForm(_localization.Text("RuleHistoryDiff.BeforeSaveOld"), _localization.Text("RuleHistoryDiff.BeforeSaveNew"), diffEntries, requireApproval: true);
+            if (diffForm.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+        }
+
         DialogResult = DialogResult.OK;
         Close();
     }
@@ -358,6 +402,36 @@ public partial class RuleEditorForm : Form
     private static bool Contains(string value, string searchText)
     {
         return value.Contains(searchText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool ValidateRuleTestsBeforeSave()
+    {
+        var enabledCases = _testCases.Where(testCase => testCase.Enabled).ToList();
+        if (enabledCases.Count == 0)
+        {
+            return true;
+        }
+
+        var results = _ruleTestService.RunAll(enabledCases, _rules);
+        var failed = results.Where(result => !result.Passed).ToList();
+        if (failed.Count == 0)
+        {
+            return true;
+        }
+
+        var previewLines = failed.Take(5).Select(result => $" - {result.Name}").ToList();
+        if (failed.Count > 5)
+        {
+            previewLines.Add(_localization.Format("RuleTests.MoreFailures", failed.Count - 5));
+        }
+
+        var details = $"{Environment.NewLine}{Environment.NewLine}{string.Join(Environment.NewLine, previewLines)}";
+        var confirm = MessageBox.Show(
+            _localization.Format("RuleTests.SaveFailed", failed.Count, details),
+            _localization.Text("RuleTests.Title"),
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+        return confirm == DialogResult.Yes;
     }
 
     private static ReplacementRule Clone(ReplacementRule source)

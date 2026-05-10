@@ -8,4 +8,6 @@ public sealed class ProcessingProfile
     public string OutputEncodingName { get; set; } = "shift_jis";
     public string PresetName { get; set; } = "shift_jis";
     public string FallbackMode { get; set; } = "[U+XXXX]";
+    public string ExcelSheetName { get; set; } = string.Empty;
+    public List<CsvColumnRule> CsvColumnRules { get; set; } = [];
 }

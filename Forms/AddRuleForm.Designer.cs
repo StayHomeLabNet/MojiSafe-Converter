@@ -115,10 +115,11 @@ partial class AddRuleForm
         // cmbRuleType
         // 
         cmbRuleType.DropDownStyle = ComboBoxStyle.DropDownList;
-        cmbRuleType.Items.AddRange(new object[] { "Character", "String" });
+        cmbRuleType.Items.AddRange(new object[] { "Character", "String", "Regex" });
         cmbRuleType.Location = new Point(140, 208);
         cmbRuleType.Name = "cmbRuleType";
         cmbRuleType.Size = new Size(160, 23);
+        cmbRuleType.SelectedIndexChanged += CmbRuleType_SelectedIndexChanged;
         // 
         // cmbMatchType
         // 

@@ -16,6 +16,7 @@ public static class RuleTypes
 {
     public const string Character = "Character";
     public const string String = "String";
+    public const string Regex = "Regex";
 }
 
 public static class MatchTypes

@@ -1,10 +1,34 @@
-# MojiSafe Converter
+# ✅ MojiSafe Converter
+
+## A safer TXT / CSV encoding converter that helps prevent mojibake and silent character loss
+
+**MojiSafe Converter converts TXT / CSV files between encodings such as UTF-8, Shift_JIS, and cp932,  
+while safely replacing unsupported characters instead of silently deleting them.**
+
+[English](README.md) | [日本語](README.ja.md)
+
+[Features](#features) ・ [Install](#install) ・ [Supported Encodings](#supported-encodings) ・ [Quick Start](#quick-start) ・ [Shortcuts](#shortcuts) ・ [CLI](#cli) ・ [Development](#development) ・ [License](#license)
+
+![version](https://img.shields.io/badge/version-1.0.0-blue)
+![license](https://img.shields.io/badge/license-MIT-green)
+![platform](https://img.shields.io/badge/platform-Windows-orange)
+![app](https://img.shields.io/badge/app-WinForms-purple)
+![files](https://img.shields.io/badge/TXT%20%2F%20CSV-supported-brightgreen)
+![encoding](https://img.shields.io/badge/encoding-UTF--8%20%7C%20Shift_JIS%20%7C%20cp932-lightgrey)
+
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20StayHomeLabNet-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/stayhomelabnet)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20StayHomeLabNet-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/stayhomelabnet)
+
+**If MojiSafe Converter is useful to you, please consider supporting the project.**
+
+---
 
 MojiSafe Converter is a Windows WinForms application that reads TXT / CSV files and saves them in a selected output encoding while safely replacing characters that cannot be represented by that encoding. Instead of silently deleting unsupported characters, it replaces them with dictionary-based alternatives or traceable fallback text. This helps detect and track variant characters in personal names and place names, symbols, invisible characters, and private-use-like characters before exporting data to legacy systems.
 
 ## Features
 
 - TXT / CSV conversion
+- Direct `.xlsx` worksheet to CSV conversion
 - CSV support for quoted fields
 - Two-stage replacement: string replacement, then single-character replacement
 - Fallback handling for unmappable characters: `[U+XXXX]` / `?` / `〓` / `Drop`
@@ -14,6 +38,7 @@ MojiSafe Converter is a Windows WinForms application that reads TXT / CSV files 
 - Rule search, category filtering, and category-level enable / disable
 - Rule conflict checking
 - Rule application simulator
+- Rule test cases, bulk revalidation, and failure inspection
 - Automatic dictionary backup on save
 - Backup history, restore, and dictionary diff view
 - Profile support
@@ -23,7 +48,16 @@ MojiSafe Converter is a Windows WinForms application that reads TXT / CSV files 
 - Settings ZIP export/import
 - Preview before importing a settings ZIP
 - Automatic input encoding detection. Detection results are shown as estimates and must be confirmed before they are applied.
+- Modernized desktop UI with a unified light theme, flatter controls, cleaner tables, and improved visual hierarchy across dialogs
 - UI language switching. Japanese and English are currently supported, and UI strings are managed as JSON files under `Data\Localization`.
+
+## Install
+
+1. Download the latest release from GitHub Releases.
+2. Extract the ZIP file.
+3. Run `MojiSafe Converter.exe`.
+
+Settings and dictionaries are saved in the `Data` folder next to the executable. To move settings to another PC, use `Export settings` / `Import settings` in the app.
 
 ## Supported Encodings
 
@@ -45,20 +79,45 @@ The following encodings can be selected for input and output.
 
 Characters that cannot be represented by the output encoding are handled by dictionary rules or fallback processing.
 
-## Basic Usage
+## Quick Start
 
-1. Select an input file. `txt` / `csv` files can also be dragged and dropped into the input field.
+1. Select an input file. `txt` / `csv` / `.xlsx` files can also be dragged and dropped into the input field.
 2. Select an output file. If omitted, a name with `_converted` is used, or an output name preset is applied.
-3. Select the input encoding, output encoding, and unmappable character handling mode.
-4. If needed, click `Detect`. The detected encoding is displayed as an estimate and can be applied after confirmation.
-5. Click `Preview` to review the log, unmappable character summary, and diff before saving.
-6. Click `Run` when the result looks correct.
+3. If the input file is `.xlsx`, select the worksheet with `Sheet`. The output file is handled as `.csv`.
+4. Select the input encoding, output encoding, and unmappable character handling mode.
+5. If needed, click `Detect`. The detected encoding is displayed as an estimate and can be applied after confirmation. Excel input does not use input encoding detection.
+6. Click `Preview` to review the log, unmappable character summary, and diff before saving.
+7. Click `Run` when the result looks correct.
 
 The original file is never overwritten. If the output file already exists, the app asks for confirmation before running.
 
-## Command Line Usage
+## Shortcuts
 
-The GUI application remains the main entry point, but a separate console project is available for single-file conversion from Command Prompt, PowerShell, batch files, or Task Scheduler.
+The main workflow is designed to be usable from the GUI. Common actions are available from buttons such as `Detect`, `Preview`, `Run`, `Edit rules`, `Export settings`, and `Import settings`.
+
+If keyboard shortcuts are added or changed in future versions, list them in this section so the navigation link remains stable.
+
+## Rule Regression Tests
+
+The rule editor includes a lightweight regression test workflow for dictionary changes.
+
+1. Open `Edit rules`.
+2. Click `Rule tests` to add sample inputs and expected outputs.
+3. Click `Run all` to revalidate all enabled test cases against the current active rule set.
+4. Use `Show failed results only` to focus on failures.
+5. Open a failed result in `Simulator` to compare expected output with the current result.
+6. If the new result is correct, update the expected output from the simulator and save.
+
+The simulator supports:
+
+- Saving the current simulation result as a new test case
+- Opening an existing failed result directly
+- Highlighting mismatched characters between expected output and the current result
+- Confirming before replacing an old expected output with a new one
+
+## CLI
+
+The GUI application remains the main entry point, but a separate console project is available for single-file conversion from Command Prompt, PowerShell, batch files, or Task Scheduler. It also supports converting one worksheet from an `.xlsx` file to CSV.
 
 ```powershell
 dotnet run --project "Cli\MojiSafeConverter.Cli\MojiSafeConverter.Cli.csproj" -- convert "input.csv" "output.csv" --input-encoding utf-8 --output-encoding shift_jis
@@ -70,6 +129,12 @@ After publishing the CLI project, the executable can be called directly.
 MojiSafeConverter.Cli.exe convert "input.csv" "output.csv" --input-encoding utf-8 --output-encoding shift_jis
 ```
 
+Excel example:
+
+```powershell
+MojiSafeConverter.Cli.exe convert "input.xlsx" "output.csv" --output-encoding shift_jis --sheet "Export"
+```
+
 Available options:
 
 ```text
@@ -78,10 +143,11 @@ Available options:
 --fallback <[U+XXXX]|?|〓|Drop>
 --rules <path-or-name>
 --profile <name>
+--sheet <name>
 --preview
 ```
 
-`--rules` accepts either a JSON file path or a file name under the runtime `Data` folder. `--preview` reports the planned changes without writing the output file or log.
+`--rules` accepts either a JSON file path or a file name under the runtime `Data` folder. `--sheet` selects the worksheet when the input file is `.xlsx`. `--preview` reports the planned changes without writing the output file or log.
 
 Help can be displayed with any of the following commands.
 
@@ -214,6 +280,10 @@ App settings: present
 
 Before importing, the current settings are backed up under `Data\PackageImportBackups`, then overwritten.
 
+## Development
+
+This section is for building, publishing, and testing the project from source.
+
 ## Build
 
 Open `MojiSafe Converter.sln` in Visual Studio and build it. The application name shown in the solution is `MojiSafe Converter`.
@@ -287,3 +357,7 @@ This happens because the folder contains multiple projects. Specify the `.csproj
 ```powershell
 dotnet publish "MojiSafe Converter.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
+
+## License
+
+This project is released under the MIT License. See the `LICENSE` file for details.

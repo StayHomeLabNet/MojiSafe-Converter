@@ -4,7 +4,13 @@ partial class RuleHistoryDiffForm
 {
     private System.ComponentModel.IContainer components = null!;
     private DataGridView gridDiff = null!;
+    private Label lblFilter = null!;
+    private ComboBox cmbFilter = null!;
+    private Label lblChangedCount = null!;
+    private Label lblAddedCount = null!;
+    private Label lblDeletedCount = null!;
     private Label lblStatus = null!;
+    private Button btnApprove = null!;
     private Button btnClose = null!;
     private DataGridViewTextBoxColumn colChangeType = null!;
     private DataGridViewTextBoxColumn colSource = null!;
@@ -17,6 +23,7 @@ partial class RuleHistoryDiffForm
     private DataGridViewTextBoxColumn colNewPriority = null!;
     private DataGridViewCheckBoxColumn colOldEnabled = null!;
     private DataGridViewCheckBoxColumn colNewEnabled = null!;
+    private DataGridViewTextBoxColumn colDetails = null!;
     private DataGridViewTextBoxColumn colNote = null!;
 
     protected override void Dispose(bool disposing)
@@ -33,7 +40,13 @@ partial class RuleHistoryDiffForm
     {
         components = new System.ComponentModel.Container();
         gridDiff = new DataGridView();
+        lblFilter = new Label();
+        cmbFilter = new ComboBox();
+        lblChangedCount = new Label();
+        lblAddedCount = new Label();
+        lblDeletedCount = new Label();
         lblStatus = new Label();
+        btnApprove = new Button();
         btnClose = new Button();
         colChangeType = new DataGridViewTextBoxColumn();
         colSource = new DataGridViewTextBoxColumn();
@@ -46,6 +59,7 @@ partial class RuleHistoryDiffForm
         colNewPriority = new DataGridViewTextBoxColumn();
         colOldEnabled = new DataGridViewCheckBoxColumn();
         colNewEnabled = new DataGridViewCheckBoxColumn();
+        colDetails = new DataGridViewTextBoxColumn();
         colNote = new DataGridViewTextBoxColumn();
         ((System.ComponentModel.ISupportInitialize)gridDiff).BeginInit();
         SuspendLayout();
@@ -57,13 +71,13 @@ partial class RuleHistoryDiffForm
         gridDiff.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         gridDiff.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells;
         gridDiff.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-        gridDiff.Columns.AddRange(new DataGridViewColumn[] { colChangeType, colSource, colOldTarget, colNewTarget, colRuleType, colMatchType, colCategory, colOldPriority, colNewPriority, colOldEnabled, colNewEnabled, colNote });
-        gridDiff.Location = new Point(12, 12);
+        gridDiff.Columns.AddRange(new DataGridViewColumn[] { colChangeType, colSource, colOldTarget, colNewTarget, colRuleType, colMatchType, colCategory, colOldPriority, colNewPriority, colOldEnabled, colNewEnabled, colDetails, colNote });
+        gridDiff.Location = new Point(12, 41);
         gridDiff.Name = "gridDiff";
         gridDiff.ReadOnly = true;
         gridDiff.RowHeadersWidth = 24;
         gridDiff.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        gridDiff.Size = new Size(1060, 486);
+        gridDiff.Size = new Size(1060, 457);
         // 
         // columns
         // 
@@ -122,11 +136,51 @@ partial class RuleHistoryDiffForm
         colNewEnabled.Name = "colNewEnabled";
         colNewEnabled.ReadOnly = true;
         colNewEnabled.Width = 72;
+        colDetails.DataPropertyName = "Details";
+        colDetails.HeaderText = "Details";
+        colDetails.Name = "colDetails";
+        colDetails.ReadOnly = true;
+        colDetails.Width = 120;
         colNote.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         colNote.DataPropertyName = "Note";
         colNote.HeaderText = "Note";
         colNote.Name = "colNote";
         colNote.ReadOnly = true;
+        // 
+        // lblFilter
+        // 
+        lblFilter.AutoSize = true;
+        lblFilter.Location = new Point(12, 15);
+        lblFilter.Name = "lblFilter";
+        lblFilter.Size = new Size(31, 15);
+        lblFilter.Text = "表示";
+        // 
+        // cmbFilter
+        // 
+        cmbFilter.DropDownStyle = ComboBoxStyle.DropDownList;
+        cmbFilter.FormattingEnabled = true;
+        cmbFilter.Location = new Point(49, 12);
+        cmbFilter.Name = "cmbFilter";
+        cmbFilter.Size = new Size(160, 23);
+        cmbFilter.SelectedIndexChanged += CmbFilter_SelectedIndexChanged;
+        // 
+        // count labels
+        // 
+        lblChangedCount.AutoSize = true;
+        lblChangedCount.Location = new Point(222, 15);
+        lblChangedCount.Name = "lblChangedCount";
+        lblChangedCount.Size = new Size(43, 15);
+        lblChangedCount.Text = "変更 0";
+        lblAddedCount.AutoSize = true;
+        lblAddedCount.Location = new Point(302, 15);
+        lblAddedCount.Name = "lblAddedCount";
+        lblAddedCount.Size = new Size(43, 15);
+        lblAddedCount.Text = "追加 0";
+        lblDeletedCount.AutoSize = true;
+        lblDeletedCount.Location = new Point(382, 15);
+        lblDeletedCount.Name = "lblDeletedCount";
+        lblDeletedCount.Size = new Size(43, 15);
+        lblDeletedCount.Text = "削除 0";
         // 
         // lblStatus
         // 
@@ -137,6 +191,17 @@ partial class RuleHistoryDiffForm
         lblStatus.Text = "差分: 0 件";
         lblStatus.TextAlign = ContentAlignment.MiddleLeft;
         // 
+        // btnApprove
+        // 
+        btnApprove.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+        btnApprove.Location = new Point(894, 508);
+        btnApprove.Name = "btnApprove";
+        btnApprove.Size = new Size(86, 32);
+        btnApprove.Text = "承認";
+        btnApprove.UseVisualStyleBackColor = true;
+        btnApprove.Visible = false;
+        btnApprove.Click += BtnApprove_Click;
+        // 
         // btnClose
         // 
         btnClose.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
@@ -144,6 +209,7 @@ partial class RuleHistoryDiffForm
         btnClose.Name = "btnClose";
         btnClose.Size = new Size(86, 32);
         btnClose.Text = "閉じる";
+        btnClose.UseVisualStyleBackColor = true;
         btnClose.Click += BtnClose_Click;
         // 
         // RuleHistoryDiffForm
@@ -151,7 +217,7 @@ partial class RuleHistoryDiffForm
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
         ClientSize = new Size(1084, 551);
-        Controls.AddRange(new Control[] { gridDiff, lblStatus, btnClose });
+        Controls.AddRange(new Control[] { gridDiff, lblFilter, cmbFilter, lblChangedCount, lblAddedCount, lblDeletedCount, lblStatus, btnApprove, btnClose });
         MinimumSize = new Size(900, 460);
         Name = "RuleHistoryDiffForm";
         StartPosition = FormStartPosition.CenterParent;

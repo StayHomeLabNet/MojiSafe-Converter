@@ -13,6 +13,7 @@ public partial class OutputNameForm : Form
     public OutputNameForm(string currentBaseName)
     {
         InitializeComponent();
+        ModernUiTheme.Apply(this);
         ApplyLocalization();
         txtOutputName.Text = string.IsNullOrWhiteSpace(currentBaseName) ? "" : currentBaseName;
         txtOutputName.SelectAll();
