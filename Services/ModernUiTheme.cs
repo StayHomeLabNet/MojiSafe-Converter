@@ -87,7 +87,13 @@ public static class ModernUiTheme
         button.UseVisualStyleBackColor = false;
         button.BackColor = primary ? AccentColor : SurfaceColor;
         button.ForeColor = primary ? Color.White : TextColor;
-        button.Padding = new Padding(10, 0, 10, 0);
+        button.Padding = new Padding(10, 3, 10, 3);
+        button.TextAlign = ContentAlignment.MiddleCenter;
+        button.MinimumSize = new Size(button.MinimumSize.Width, Math.Max(button.MinimumSize.Height, 46));
+        if (button.Height < 46)
+        {
+            button.Height = 46;
+        }
         button.Cursor = Cursors.Hand;
         button.FlatAppearance.MouseOverBackColor = primary ? AccentHoverColor : SurfaceMutedColor;
         button.FlatAppearance.MouseDownBackColor = primary ? AccentPressedColor : Color.FromArgb(238, 241, 246);

@@ -1886,10 +1886,10 @@ public partial class MainForm : Form
     {
         const int margin = 20;
         const int top = 20;
-        const int rowGap = 14;
+        const int rowGap = 8;
         const int buttonGap = 10;
         const int pairGap = 18;
-        const int rowHeight = 34;
+        const int rowHeight = 48;
         const int smallButtonMin = 88;
         const int mediumButtonMin = 118;
 
@@ -1956,7 +1956,7 @@ public partial class MainForm : Form
         btnEditCsvColumns.SetBounds(x, y, GetButtonWidth(btnEditCsvColumns, 112), rowHeight);
 
         var confirmWidth = GetCheckWidth(chkConfirmBeforeRun);
-        chkConfirmBeforeRun.SetBounds(Math.Max(btnEditCsvColumns.Right + pairGap, right - confirmWidth), y + 7, confirmWidth, 22);
+        chkConfirmBeforeRun.SetBounds(Math.Max(btnEditCsvColumns.Right + pairGap, right - confirmWidth), y + 13, confirmWidth, 26);
 
         y += rowHeight + rowGap;
 
@@ -1977,11 +1977,11 @@ public partial class MainForm : Form
         x = btnImportSettings.Right + buttonGap;
         btnBackupHistory.SetBounds(x, y, GetButtonWidth(btnBackupHistory, 128), rowHeight);
 
-        lblLanguage.SetBounds(rightClusterLeft, y + 8, languageLabelWidth, 20);
+        lblLanguage.SetBounds(rightClusterLeft, y + 12, languageLabelWidth, 24);
         cmbLanguage.SetBounds(lblLanguage.Right + 8, y + 2, languageComboWidth, rowHeight - 4);
         btnOpenProfileLocation.SetBounds(cmbLanguage.Right + buttonGap, y, openProfileWidth, rowHeight);
 
-        lblRuleStatus.SetBounds(margin, y + rowHeight + 10, availableWidth, 22);
+        lblRuleStatus.SetBounds(margin, y + rowHeight + 10, availableWidth, 34);
     }
 
     private void LayoutStatusAndTabs()
@@ -1989,10 +1989,10 @@ public partial class MainForm : Form
         const int margin = 20;
 
         var ruleStatusBottom = lblRuleStatus.Bottom;
-        tabControl.SetBounds(margin, ruleStatusBottom + 10, ClientSize.Width - (margin * 2), ClientSize.Height - ruleStatusBottom - 102);
+        tabControl.SetBounds(margin, ruleStatusBottom + 12, ClientSize.Width - (margin * 2), ClientSize.Height - ruleStatusBottom - 104);
         lblResult.SetBounds(margin, tabControl.Bottom + 10, ClientSize.Width - (margin * 2), 24);
         var cancelWidth = GetButtonWidth(btnCancelProcessing, 126);
-        btnCancelProcessing.SetBounds(ClientSize.Width - margin - cancelWidth, lblResult.Bottom + 6, cancelWidth, 30);
+        btnCancelProcessing.SetBounds(ClientSize.Width - margin - cancelWidth, lblResult.Bottom + 6, cancelWidth, 38);
         progressProcessing.SetBounds(margin, lblResult.Bottom + 10, btnCancelProcessing.Left - margin - 12, 20);
 
         if (!btnCancelProcessing.Visible)
@@ -2005,8 +2005,8 @@ public partial class MainForm : Form
     {
         const int margin = 10;
         const int gap = 8;
-        const int rowHeight = 30;
-        const int exportButtonHeight = 34;
+        const int rowHeight = 44;
+        const int exportButtonHeight = 46;
         var top = 10;
         var clearWidth = GetButtonWidth(btnClearLogFilters, 92);
         var exportWidth = GetButtonWidth(btnExportLogsCsv, 132);
@@ -2041,7 +2041,7 @@ public partial class MainForm : Form
             .Max();
 
         var tabWidth = Math.Max(132, maxTabTextWidth + 34);
-        var tabHeight = Math.Max(30, tabControl.ItemSize.Height);
+        var tabHeight = Math.Max(44, tabControl.ItemSize.Height);
 
         tabControl.ItemSize = new Size(tabWidth, tabHeight);
     }
@@ -2050,7 +2050,7 @@ public partial class MainForm : Form
     {
         const int margin = 8;
         const int gap = 8;
-        const int buttonHeight = 30;
+        const int buttonHeight = 46;
         var bottomY = tabSummary.ClientSize.Height - margin - buttonHeight;
         gridSummary.SetBounds(margin, margin, tabSummary.ClientSize.Width - (margin * 2), bottomY - (margin * 2));
         btnAddFromSummary.SetBounds(margin, bottomY, GetButtonWidth(btnAddFromSummary, 186), buttonHeight);
@@ -2069,7 +2069,8 @@ public partial class MainForm : Form
     private int PlaceTabLabeledCombo(Label label, Control control, int x, int y, int controlWidth, int height, int gapAfter)
     {
         label.AutoSize = true;
-        label.Location = new Point(x, y + 7);
+        var labelHeight = TextRenderer.MeasureText(label.Text, label.Font).Height;
+        label.Location = new Point(x, y + Math.Max(0, (height - labelHeight) / 2));
         control.SetBounds(label.Right + 6, y + 2, controlWidth, height - 4);
         return control.Right + gapAfter;
     }
@@ -2077,7 +2078,9 @@ public partial class MainForm : Form
     private void PlaceLabel(Label label, int x, int y, int width, int height)
     {
         label.AutoSize = false;
-        label.SetBounds(x, y + 7, width, height - 10);
+        var textHeight = TextRenderer.MeasureText(label.Text, label.Font).Height + 4;
+        var labelHeight = Math.Min(height, textHeight);
+        label.SetBounds(x, y + Math.Max(0, (height - labelHeight) / 2), width, labelHeight);
     }
 
     private int GetLabelWidth(Label label)
@@ -2087,7 +2090,7 @@ public partial class MainForm : Form
 
     private int GetButtonWidth(Button button, int minWidth)
     {
-        return Math.Max(minWidth, TextRenderer.MeasureText(button.Text, button.Font).Width + 28);
+        return Math.Max(minWidth, TextRenderer.MeasureText(button.Text, button.Font).Width + 36);
     }
 
     private int GetCheckWidth(CheckBox checkBox)
