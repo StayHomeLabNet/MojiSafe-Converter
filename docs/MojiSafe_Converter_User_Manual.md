@@ -1,6 +1,6 @@
 # MojiSafe Converter User Manual
 
-Version: `v1.0.0`
+Version: `v1.0.1`
 
 ## 1. Overview
 

@@ -122,7 +122,7 @@ public sealed class RuleConflictService
     private static IEnumerable<ReplacementRule> OrderedCharacterRules(IEnumerable<ReplacementRule> rules)
     {
         return rules
-            .Where(r => r.Enabled && r.RuleType == RuleTypes.Character && r.Source.Length == 1)
+            .Where(r => r.Enabled && r.RuleType == RuleTypes.Character && EncodingChecker.IsSingleScalar(r.Source))
             .OrderBy(r => r.Priority)
             .ThenByDescending(r => r.Source.Length)
             .GroupBy(r => r.Source)

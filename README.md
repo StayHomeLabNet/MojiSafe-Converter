@@ -9,7 +9,7 @@ while safely replacing unsupported characters instead of silently deleting them.
 
 [Features](#features) ・ [Install](#install) ・ [Supported Encodings](#supported-encodings) ・ [Quick Start](#quick-start) ・ [Shortcuts](#shortcuts) ・ [CLI](#cli) ・ [Development](#development) ・ [License](#license)
 
-![version](https://img.shields.io/badge/version-1.0.0-blue)
+![version](https://img.shields.io/badge/version-1.0.1-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![platform](https://img.shields.io/badge/platform-Windows-orange)
 ![app](https://img.shields.io/badge/app-WinForms-purple)
@@ -208,7 +208,7 @@ Data\
   PackageImportBackups\
 ```
 
-When distributing the folder produced by `dotnet publish`, the app uses the `Data` folder next to the `MojiSafe Converter.exe` that the user runs.
+When distributing the folder produced by `dotnet publish`, the app uses the `Data` folder next to the `MojiSafe Converter.exe` that the user runs. If the application is placed under a read-only location such as `Program Files` or a UNC network share, it automatically falls back to `%LocalAppData%\MojiSafeConverter\Data` (you can also override this with `MOJISAFE_DATA_DIR`).
 
 To move dictionaries and settings to another PC, use the app's `Export settings` / `Import settings` features.
 

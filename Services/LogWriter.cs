@@ -101,6 +101,6 @@ public sealed class LogWriter
 
     private static string Escape(string value)
     {
-        return "\"" + value.Replace("\"", "\"\"") + "\"";
+        return CsvSecurityHelper.EscapeSafeCsv(value);
     }
 }

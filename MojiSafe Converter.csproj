@@ -8,10 +8,10 @@
     <AssemblyName>MojiSafe Converter</AssemblyName>
     <Product>MojiSafe Converter</Product>
     <Description>Safe legacy encoding conversion helper for TXT and CSV files.</Description>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
-    <InformationalVersion>v1.0.0</InformationalVersion>
+    <Version>1.0.1</Version>
+    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <FileVersion>1.0.1.0</FileVersion>
+    <InformationalVersion>v1.0.1</InformationalVersion>
     <ApplicationIcon>Assets\MojiSafe.ico</ApplicationIcon>
     <RootNamespace>MojiSafe_Converter</RootNamespace>
     <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**;build_check\**;Tests\**;Cli\**;bin/**;obj/**;build_check/**;Tests/**;Cli/**</DefaultItemExcludes>

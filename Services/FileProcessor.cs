@@ -195,20 +195,43 @@ public sealed class FileProcessor
         });
 
         var extension = Path.GetExtension(options.InputFilePath).ToLowerInvariant();
-        if (extension == ".csv")
+        var targetOutputPath = previewOnly ? string.Empty : Path.GetFullPath(options.OutputFilePath);
+        var tempOutputPath = previewOnly ? string.Empty : CreateTempOutputPath(targetOutputPath);
+        try
         {
-            ProcessCsv(options, rules, inputEncoding, outputEncoding, strictOutputEncoding, logs, diffLines, previewOnly, progress, cancellationToken);
+            if (extension == ".csv")
+            {
+                ProcessCsv(options, tempOutputPath, rules, inputEncoding, outputEncoding, strictOutputEncoding, logs, diffLines, previewOnly, progress, cancellationToken);
+            }
+            else if (extension == ".xlsx")
+            {
+                ProcessExcel(options, tempOutputPath, rules, outputEncoding, strictOutputEncoding, logs, diffLines, previewOnly, progress, cancellationToken);
+            }
+            else
+            {
+                ProcessText(options, tempOutputPath, rules, inputEncoding, outputEncoding, strictOutputEncoding, logs, diffLines, previewOnly, progress, cancellationToken);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!previewOnly)
+            {
+                AtomicFileHelper.CommitTempFile(tempOutputPath, targetOutputPath);
+            }
         }
-        else if (extension == ".xlsx")
+        finally
         {
-            ProcessExcel(options, rules, outputEncoding, strictOutputEncoding, logs, diffLines, previewOnly, progress, cancellationToken);
-        }
-        else
-        {
-            ProcessText(options, rules, inputEncoding, outputEncoding, strictOutputEncoding, logs, diffLines, previewOnly, progress, cancellationToken);
+            if (!string.IsNullOrEmpty(tempOutputPath) && File.Exists(tempOutputPath))
+            {
+                try
+                {
+                    File.Delete(tempOutputPath);
+                }
+                catch
+                {
+                }
+            }
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
         var logPath = previewOnly ? string.Empty : _logWriter.Write(options.OutputFilePath, logs);
         progress?.Report(new ProcessingProgress
         {
@@ -247,8 +270,16 @@ public sealed class FileProcessor
         };
     }
 
+    private static string CreateTempOutputPath(string targetOutputPath)
+    {
+        var directory = Path.GetDirectoryName(targetOutputPath)!;
+        var fileName = Path.GetFileName(targetOutputPath);
+        return Path.Combine(directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
+    }
+
     private void ProcessText(
         ProcessingOptions options,
+        string writeOutputPath,
         IReadOnlyList<ReplacementRule> rules,
         Encoding inputEncoding,
         Encoding outputEncoding,
@@ -260,7 +291,7 @@ public sealed class FileProcessor
         CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(options.InputFilePath, inputEncoding, detectEncodingFromByteOrderMarks: true);
-        using var writer = previewOnly ? TextWriter.Null : new StreamWriter(options.OutputFilePath, false, outputEncoding);
+        using var writer = previewOnly ? TextWriter.Null : new StreamWriter(writeOutputPath, false, outputEncoding);
 
         var lineNumber = 1;
         while (reader.ReadLine() is { } line)
@@ -286,6 +317,7 @@ public sealed class FileProcessor
 
     private void ProcessCsv(
         ProcessingOptions options,
+        string writeOutputPath,
         IReadOnlyList<ReplacementRule> rules,
         Encoding inputEncoding,
         Encoding outputEncoding,
@@ -311,7 +343,7 @@ public sealed class FileProcessor
         };
         parser.SetDelimiters(",");
 
-        using var writer = previewOnly ? TextWriter.Null : new StreamWriter(options.OutputFilePath, false, outputEncoding);
+        using var writer = previewOnly ? TextWriter.Null : new StreamWriter(writeOutputPath, false, outputEncoding);
         var lineNumber = 1;
         while (!parser.EndOfData)
         {
@@ -347,6 +379,7 @@ public sealed class FileProcessor
 
     private void ProcessExcel(
         ProcessingOptions options,
+        string writeOutputPath,
         IReadOnlyList<ReplacementRule> rules,
         Encoding outputEncoding,
         Encoding strictOutputEncoding,
@@ -376,7 +409,7 @@ public sealed class FileProcessor
         var ruleCache = new Dictionary<int, IReadOnlyList<ReplacementRule>>();
         var optionCache = new Dictionary<int, ProcessingOptions>();
 
-        using var writer = previewOnly ? TextWriter.Null : new StreamWriter(options.OutputFilePath, false, outputEncoding);
+        using var writer = previewOnly ? TextWriter.Null : new StreamWriter(writeOutputPath, false, outputEncoding);
         for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {
             cancellationToken.ThrowIfCancellationRequested();

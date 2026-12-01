@@ -70,7 +70,7 @@ public partial class AddRuleForm : Form
             Priority = (int)nudPriority.Value
         };
 
-        if (Rule.RuleType == RuleTypes.Character && Rule.Source.Length != 1)
+        if (Rule.RuleType == RuleTypes.Character && !EncodingChecker.IsSingleScalar(Rule.Source))
         {
             MessageBox.Show(_localization.Text("RuleForm.CharacterLength"), _localization.Text("Common.InputError"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;

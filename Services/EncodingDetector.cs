@@ -16,6 +16,8 @@ public sealed class EncodingDetector
         "ISO-8859-1"
     ];
 
+    public const int MaxSampleBytes = 256 * 1024;
+
     public EncodingDetectionResult Detect(string filePath)
     {
         if (!File.Exists(filePath))
@@ -23,7 +25,7 @@ public sealed class EncodingDetector
             throw new FileNotFoundException("入力ファイルが見つかりません。", filePath);
         }
 
-        var bytes = File.ReadAllBytes(filePath);
+        var (bytes, wasTruncated) = ReadSampleBytes(filePath, MaxSampleBytes);
         if (bytes.Length == 0)
         {
             return new EncodingDetectionResult
@@ -56,7 +58,7 @@ public sealed class EncodingDetector
             };
         }
 
-        if (TryDecode(bytes, "UTF-8", out var utf8Text))
+        if (TryDecode(bytes, "UTF-8", wasTruncated, out _))
         {
             var nonAsciiCount = bytes.Count(b => b >= 0x80);
             return new EncodingDetectionResult
@@ -70,7 +72,7 @@ public sealed class EncodingDetector
         }
 
         var best = ScoredCandidates
-            .Select(candidate => ScoreCandidate(bytes, candidate))
+            .Select(candidate => ScoreCandidate(bytes, candidate, wasTruncated))
             .Where(result => result.Score >= 0)
             .OrderByDescending(result => result.Score)
             .FirstOrDefault();
@@ -91,6 +93,31 @@ public sealed class EncodingDetector
             Confidence = 30,
             Reason = "明確な判定ができませんでした。日本語Windows運用を想定して cp932 を選択しました。"
         };
+    }
+
+    private static (byte[] Bytes, bool WasTruncated) ReadSampleBytes(string filePath, int maxBytes)
+    {
+        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var targetLength = (int)Math.Min(stream.Length, maxBytes);
+        var buffer = new byte[targetLength];
+        var offset = 0;
+        while (offset < targetLength)
+        {
+            var read = stream.Read(buffer, offset, targetLength - offset);
+            if (read <= 0)
+            {
+                break;
+            }
+
+            offset += read;
+        }
+
+        if (offset < buffer.Length)
+        {
+            Array.Resize(ref buffer, offset);
+        }
+
+        return (buffer, stream.Length > offset);
     }
 
     private static EncodingDetectionResult? DetectBom(byte[] bytes)
@@ -207,9 +234,9 @@ public sealed class EncodingDetector
         return false;
     }
 
-    private static (string? DisplayName, int Score, string Reason) ScoreCandidate(byte[] bytes, string displayName)
+    private static (string? DisplayName, int Score, string Reason) ScoreCandidate(byte[] bytes, string displayName, bool allowTrailingIncompleteChar)
     {
-        if (!TryDecode(bytes, displayName, out var text))
+        if (!TryDecode(bytes, displayName, allowTrailingIncompleteChar, out var text))
         {
             return (null, -1, string.Empty);
         }
@@ -237,24 +264,27 @@ public sealed class EncodingDetector
         return (displayName, Math.Clamp(score, 0, 90), $"{displayName} としてデコードでき、文字分布から最も自然と判定しました。");
     }
 
-    private static bool TryDecode(byte[] bytes, string displayName, out string text)
+    private static bool TryDecode(byte[] bytes, string displayName, bool allowTrailingIncompleteChar, out string text)
     {
-        try
+        var encoding = EncodingCatalog.GetEncoding(displayName, strict: true);
+        var maxTrim = allowTrailingIncompleteChar ? Math.Min(3, Math.Max(0, bytes.Length - 1)) : 0;
+        for (var trim = 0; trim <= maxTrim; trim++)
         {
-            var encoding = EncodingCatalog.GetEncoding(displayName, strict: true);
-            text = encoding.GetString(bytes);
-            return true;
+            try
+            {
+                text = encoding.GetString(bytes, 0, bytes.Length - trim);
+                return true;
+            }
+            catch (DecoderFallbackException)
+            {
+            }
+            catch (ArgumentException)
+            {
+            }
         }
-        catch (DecoderFallbackException)
-        {
-            text = string.Empty;
-            return false;
-        }
-        catch (ArgumentException)
-        {
-            text = string.Empty;
-            return false;
-        }
+
+        text = string.Empty;
+        return false;
     }
 
     private static bool StartsWith(byte[] bytes, byte[] prefix)

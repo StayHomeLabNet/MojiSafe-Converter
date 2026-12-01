@@ -410,7 +410,7 @@ public partial class MainForm : Form
         }
     }
 
-    private void BtnDetectInputEncoding_Click(object? sender, EventArgs e)
+    private async void BtnDetectInputEncoding_Click(object? sender, EventArgs e)
     {
         try
         {
@@ -434,7 +434,18 @@ public partial class MainForm : Form
                 return;
             }
 
-            var result = _encodingDetector.Detect(txtInput.Text);
+            var inputPath = txtInput.Text;
+            btnDetectInputEncoding.Enabled = false;
+            EncodingDetectionResult result;
+            try
+            {
+                result = await Task.Run(() => _encodingDetector.Detect(inputPath));
+            }
+            finally
+            {
+                btnDetectInputEncoding.Enabled = true;
+            }
+
             var apply = MessageBox.Show(
                 _localization.Format("Message.EncodingDetect.Apply", result.DisplayName, result.Confidence, result.Reason),
                 _localization.Text("Message.EncodingDetect.Title"),
@@ -923,7 +934,7 @@ public partial class MainForm : Form
 
     private static bool IsAllLogFilter(string value)
     {
-        return value is "(すべて)" or "(All)" or "(縺吶∋縺ｦ)";
+        return value is "(すべて)" or "(All)";
     }
 
     private static bool MatchesLogSearch(ReplacementLogEntry log, string searchText)
@@ -1073,7 +1084,7 @@ public partial class MainForm : Form
 
     private static string EscapeCsv(string value)
     {
-        return "\"" + value.Replace("\"", "\"\"") + "\"";
+        return CsvSecurityHelper.EscapeSafeCsv(value);
     }
 
     private static int CountRuleReplacements(IReadOnlyList<ReplacementLogEntry> logs)
@@ -1406,7 +1417,7 @@ public partial class MainForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "繝舌ャ繧ｯ繧｢繝・・蠕ｩ蜈・お繝ｩ繝ｼ", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(ex.Message, _localization.Text("RuleEditor.RestoreError"), MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -1677,6 +1688,8 @@ public partial class MainForm : Form
         }).ToList() ?? [];
     }
 
+    private const int MaxRenderedDiffLines = 500;
+
     private void RenderDiff(IReadOnlyList<DiffLineEntry> diffLines)
     {
         rtbDiffOriginal.Clear();
@@ -1693,11 +1706,21 @@ public partial class MainForm : Form
         rtbDiffReplaced.SuspendLayout();
         try
         {
-            foreach (var line in diffLines)
+            foreach (var line in diffLines.Take(MaxRenderedDiffLines))
             {
                 var (originalRanges, replacedRanges) = BuildChangedRanges(line.OriginalText, line.ReplacedText);
                 AppendDiffLine(rtbDiffOriginal, line.FilePath, line.LineNumber, line.OriginalText, originalRanges, Color.MistyRose);
                 AppendDiffLine(rtbDiffReplaced, line.FilePath, line.LineNumber, line.ReplacedText, replacedRanges, Color.Honeydew);
+            }
+
+            if (diffLines.Count > MaxRenderedDiffLines)
+            {
+                var remaining = diffLines.Count - MaxRenderedDiffLines;
+                var notice = _localization.CurrentLanguage == "en"
+                    ? $"... {remaining} more changed line(s) omitted for UI responsiveness (see replacement log for full details)."
+                    : $"...ほか {remaining} 行の差分は応答性維持のため表示を省略しました（全件は変換ログをご確認ください）。";
+                rtbDiffOriginal.AppendText(notice + Environment.NewLine);
+                rtbDiffReplaced.AppendText(notice + Environment.NewLine);
             }
         }
         finally

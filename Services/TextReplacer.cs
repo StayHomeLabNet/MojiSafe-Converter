@@ -20,8 +20,9 @@ public sealed class TextReplacer
         int columnIndex,
         IList<ReplacementLogEntry> logs)
     {
-        var afterStringRules = ApplyStringRules(input, rules, filePath, lineNumber, columnIndex, logs);
-        return ApplyCharacterRulesAndFallback(afterStringRules, rules, options, strictOutputEncoding, filePath, lineNumber, columnIndex, logs);
+        var afterStringRules = ApplyStringRules(input, rules, strictOutputEncoding, filePath, lineNumber, columnIndex, logs);
+        var afterCharacterRules = ApplyCharacterRules(afterStringRules, rules, strictOutputEncoding, filePath, lineNumber, columnIndex, logs);
+        return ApplyFallbackOnly(afterCharacterRules, options, strictOutputEncoding, filePath, lineNumber, columnIndex, logs);
     }
 
     public ReplacementSimulationResult Simulate(
@@ -31,8 +32,8 @@ public sealed class TextReplacer
         Encoding strictOutputEncoding)
     {
         var logs = new List<ReplacementLogEntry>();
-        var afterStringRules = ApplyStringRules(input, rules, "simulation", 1, 0, logs);
-        var afterCharacterRules = ApplyCharacterRulesOnly(afterStringRules, rules, "simulation", 1, 0, logs);
+        var afterStringRules = ApplyStringRules(input, rules, strictOutputEncoding, "simulation", 1, 0, logs);
+        var afterCharacterRules = ApplyCharacterRules(afterStringRules, rules, strictOutputEncoding, "simulation", 1, 0, logs);
         var afterFallback = ApplyFallbackOnly(afterCharacterRules, options, strictOutputEncoding, "simulation", 1, 0, logs);
 
         return new ReplacementSimulationResult
@@ -45,9 +46,10 @@ public sealed class TextReplacer
         };
     }
 
-    private static string ApplyStringRules(
+    private string ApplyStringRules(
         string input,
         IReadOnlyList<ReplacementRule> rules,
+        Encoding strictOutputEncoding,
         string filePath,
         int lineNumber,
         int columnIndex,
@@ -68,19 +70,37 @@ public sealed class TextReplacer
                 match =>
                 {
                     var replacement = match.Result(rule.Target);
+                    if (string.Equals(match.Value, replacement, StringComparison.Ordinal))
+                    {
+                        return match.Value;
+                    }
+
+                    if (!_encodingChecker.CanEncode(replacement, strictOutputEncoding))
+                    {
+                        return match.Value;
+                    }
+
                     logs.Add(CreateLog(filePath, lineNumber, columnIndex, match.Index, result, match.Value, replacement, "ReplacedByRule", rule));
                     return replacement;
                 });
         }
 
         var stringRules = rules
-            .Where(r => r.Enabled && r.RuleType == RuleTypes.String && !string.IsNullOrEmpty(r.Source))
+            .Where(r => r.Enabled
+                        && r.RuleType == RuleTypes.String
+                        && !string.IsNullOrEmpty(r.Source)
+                        && !string.Equals(r.Source, r.Target, StringComparison.Ordinal))
             .OrderBy(r => r.Priority)
             .ThenByDescending(r => r.Source.Length)
             .ToList();
 
         foreach (var rule in stringRules)
         {
+            if (!_encodingChecker.CanEncode(rule.Target, strictOutputEncoding))
+            {
+                continue;
+            }
+
             if (rule.MatchType == MatchTypes.Exact)
             {
                 if (result == rule.Source)
@@ -110,10 +130,9 @@ public sealed class TextReplacer
         return result;
     }
 
-    private string ApplyCharacterRulesAndFallback(
+    private string ApplyCharacterRules(
         string input,
         IReadOnlyList<ReplacementRule> rules,
-        ProcessingOptions options,
         Encoding strictOutputEncoding,
         string filePath,
         int lineNumber,
@@ -121,7 +140,10 @@ public sealed class TextReplacer
         IList<ReplacementLogEntry> logs)
     {
         var characterRules = rules
-            .Where(r => r.Enabled && r.RuleType == RuleTypes.Character && IsSingleRune(r.Source))
+            .Where(r => r.Enabled
+                        && r.RuleType == RuleTypes.Character
+                        && EncodingChecker.IsSingleScalar(r.Source)
+                        && !string.Equals(r.Source, r.Target, StringComparison.Ordinal))
             .OrderBy(r => r.Priority)
             .ThenByDescending(r => r.Source.Length)
             .GroupBy(r => r.Source)
@@ -132,42 +154,8 @@ public sealed class TextReplacer
         while (i < input.Length)
         {
             var original = ReadNextScalar(input, i, out var consumed);
-            if (characterRules.TryGetValue(original, out var rule))
-            {
-                logs.Add(CreateLog(filePath, lineNumber, columnIndex, i, input, original, rule.Target, "ReplacedByRule", rule));
-                AppendWithFallback(rule.Target, original, options, strictOutputEncoding, filePath, lineNumber, columnIndex, i, logs, builder, input);
-                i += consumed;
-                continue;
-            }
-
-            AppendWithFallback(original, original, options, strictOutputEncoding, filePath, lineNumber, columnIndex, i, logs, builder, input);
-            i += consumed;
-        }
-
-        return builder.ToString();
-    }
-
-    private static string ApplyCharacterRulesOnly(
-        string input,
-        IReadOnlyList<ReplacementRule> rules,
-        string filePath,
-        int lineNumber,
-        int columnIndex,
-        IList<ReplacementLogEntry> logs)
-    {
-        var characterRules = rules
-            .Where(r => r.Enabled && r.RuleType == RuleTypes.Character && IsSingleRune(r.Source))
-            .OrderBy(r => r.Priority)
-            .ThenByDescending(r => r.Source.Length)
-            .GroupBy(r => r.Source)
-            .ToDictionary(g => g.Key, g => g.First());
-
-        var builder = new StringBuilder(input.Length);
-        var i = 0;
-        while (i < input.Length)
-        {
-            var original = ReadNextScalar(input, i, out var consumed);
-            if (characterRules.TryGetValue(original, out var rule))
+            if (characterRules.TryGetValue(original, out var rule)
+                && _encodingChecker.CanEncode(rule.Target, strictOutputEncoding))
             {
                 logs.Add(CreateLog(filePath, lineNumber, columnIndex, i, input, original, rule.Target, "ReplacedByRule", rule));
                 builder.Append(rule.Target);
@@ -201,17 +189,6 @@ public sealed class TextReplacer
         }
 
         return builder.ToString();
-    }
-
-    private static bool IsSingleRune(string value)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return false;
-        }
-
-        var status = Rune.DecodeFromUtf16(value.AsSpan(), out _, out var consumed);
-        return status == OperationStatus.Done && consumed == value.Length;
     }
 
     private static string ReadNextScalar(string value, int index, out int consumed)

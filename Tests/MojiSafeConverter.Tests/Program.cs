@@ -40,7 +40,16 @@ var tests = new (string Name, Action Test)[]
     ("Replacement suggestion service returns known mappings and NFKC suggestions", TestReplacementSuggestions),
     ("Rule test service returns pass and fail results", TestRuleTestService),
     ("Rule test repository saves cases per rule file", TestRuleTestRepository),
-    ("Batch output naming supports tokens", TestBatchOutputNaming)
+    ("Batch output naming supports tokens", TestBatchOutputNaming),
+    ("Settings package rejects subdirectory entries and invalid JSON", TestSettingsPackageSecurity),
+    ("CSV security helper neutralizes formula injection", TestCsvFormulaInjectionGuard),
+    ("Excel workbook service rejects out-of-range columns and DTD", TestExcelWorkbookSecurity),
+    ("AppDataPaths falls back to LocalAppData when base dir is unwritable", TestAppDataPathsFallback),
+    ("Default rules exclude test/identity rules and CSV accepts surrogate pairs", TestDefaultRulesAndSurrogatePairRules),
+    ("CLI applies preset rules and does not hijack 'help' filenames", TestCliPresetMergeAndHelpArgSafety),
+    ("Replace and Simulate stay consistent when rule Target is unmappable", TestReplaceAndSimulateUnmappableTargetConsistency),
+    ("Localization preserves custom Kanji without false mojibake reset", TestLocalizationPreservesCustomKanji),
+    ("Atomic file output leaves no partial file on cancel and detector samples safely", TestAtomicOutputAndDetectorBoundary)
 };
 
 var failures = new List<string>();
@@ -370,16 +379,6 @@ static void TestBackupRestore()
     AssertEqual("髙", rules[0].Source, "backup service should load rules from backup JSON");
 }
 
-static void TestRuleHistoryDiff()
-{
-    var oldRules = new List<ReplacementRule> { CharacterRule("髙", "高"), CharacterRule("﨑", "崎"), CharacterRule("邊", "辺") };
-    var newRules = new List<ReplacementRule> { CharacterRule("髙", "髙"), CharacterRule("﨑", "崎"), CharacterRule("濵", "浜") };
-    var diff = new RuleHistoryDiffService().Compare(oldRules, newRules);
-    AssertTrue(diff.Any(x => x.ChangeType == "追加" && x.Source == "濵"), "diff should report added rules");
-    AssertTrue(diff.Any(x => x.ChangeType == "削除" && x.Source == "邊"), "diff should report deleted rules");
-    AssertTrue(diff.Any(x => x.ChangeType == "Target変更" && x.Source == "髙"), "diff should report target changes");
-}
-
 static void TestFolderBatchSummary()
 {
     using var temp = new TempDirectory();
@@ -564,7 +563,7 @@ static void TestCliCheckExitCodes()
     var unsafeInput = Path.Combine(temp.Path, "unsafe.csv");
     var rulesPath = Path.Combine(temp.Path, "rules.json");
     File.WriteAllText(warningInput, "\"髙\"", new UTF8Encoding(false));
-    File.WriteAllText(unsafeInput, "\"€\"", new UTF8Encoding(false));
+    File.WriteAllText(unsafeInput, "\"𠮷\"", new UTF8Encoding(false));
     File.WriteAllText(rulesPath, JsonSerializer.Serialize(new[] { CharacterRule("髙", "高") }));
 
     using var warningOut = new StringWriter();
@@ -718,6 +717,288 @@ static void TestRuleHistoryDiffApprovalDetails()
     AssertTrue(updated.Details.Contains("Enabled", StringComparison.Ordinal), "diff should include enabled in details");
     AssertTrue(updated.Details.Contains("Category", StringComparison.Ordinal), "diff should include category in details");
     AssertTrue(updated.Details.Contains("Note", StringComparison.Ordinal), "diff should include note in details");
+}
+
+static void TestSettingsPackageSecurity()
+{
+    using var temp = new TempDirectory();
+    var dataDir = Path.Combine(temp.Path, "data");
+    Directory.CreateDirectory(dataDir);
+    File.WriteAllText(Path.Combine(dataDir, "profiles.json"), JsonSerializer.Serialize(new[] { new ProcessingProfile { Name = "Original" } }));
+    var service = new SettingsPackageService(dataDir);
+
+    var subDirZip = Path.Combine(temp.Path, "subdir.zip");
+    using (var archive = ZipFile.Open(subDirZip, ZipArchiveMode.Create))
+    {
+        AddJson(archive, "sub/profiles.json", JsonSerializer.Serialize(new[] { new ProcessingProfile { Name = "Spoofed" } }));
+    }
+
+    AssertThrows<InvalidOperationException>(() => service.PreviewImport(subDirZip), "subdirectory entries in settings ZIP should be rejected in preview");
+    AssertThrows<InvalidOperationException>(() => service.Import(subDirZip), "subdirectory entries in settings ZIP should be rejected in import");
+
+    var invalidJsonZip = Path.Combine(temp.Path, "invalid.zip");
+    using (var archive = ZipFile.Open(invalidJsonZip, ZipArchiveMode.Create))
+    {
+        AddJson(archive, "profiles.json", "{invalid-json");
+    }
+
+    AssertThrows<InvalidOperationException>(() => service.Import(invalidJsonZip), "invalid JSON in settings ZIP should be rejected before overwrite");
+    AssertTrue(File.ReadAllText(Path.Combine(dataDir, "profiles.json")).Contains("Original"), "original profiles.json should remain intact on failed import");
+
+    var validZip = Path.Combine(temp.Path, "valid.zip");
+    using (var archive = ZipFile.Open(validZip, ZipArchiveMode.Create))
+    {
+        AddJson(archive, "profiles.json", JsonSerializer.Serialize(new[] { new ProcessingProfile { Name = "Updated" } }));
+    }
+
+    var first = service.Import(validZip);
+    var second = service.Import(validZip);
+    AssertFalse(string.Equals(first.BackupDirectory, second.BackupDirectory, StringComparison.OrdinalIgnoreCase), "same-second imports should create distinct backup directories");
+}
+
+static void TestCsvFormulaInjectionGuard()
+{
+    AssertEqual("\"'=CMD|' /C calc'!A0\"", CsvSecurityHelper.EscapeSafeCsv("=CMD|' /C calc'!A0"), "leading '=' should be neutralized");
+    AssertEqual("\"'+1+2\"", CsvSecurityHelper.EscapeSafeCsv("+1+2"), "leading '+' should be neutralized");
+    AssertEqual("\"'-1+2\"", CsvSecurityHelper.EscapeSafeCsv("-1+2"), "leading '-' should be neutralized");
+    AssertEqual("\"'@SUM(1,2)\"", CsvSecurityHelper.EscapeSafeCsv("@SUM(1,2)"), "leading '@' should be neutralized");
+
+    using var temp = new TempDirectory();
+    var outFile = Path.Combine(temp.Path, "out.csv");
+    var logPath = new LogWriter().Write(outFile,
+    [
+        new ReplacementLogEntry
+        {
+            FilePath = "=evil.csv",
+            Original = "=1+1",
+            OriginalDisplay = "=1+1",
+            Replacement = "+2",
+            ReplacementDisplay = "+2"
+        }
+    ]);
+    var logCsv = File.ReadAllText(logPath);
+    AssertTrue(logCsv.Contains("\"'=evil.csv\"", StringComparison.Ordinal), "log writer should neutralize formula-prefixed paths");
+    AssertTrue(logCsv.Contains("\"'=1+1\"", StringComparison.Ordinal), "log writer should neutralize formula-prefixed originals");
+
+    var ruleCsvPath = Path.Combine(temp.Path, "rules.csv");
+    var minusRule = CharacterRule("−", "-");
+    minusRule.Note = "=SUM(A1:A2)";
+    var csvService = new RuleCsvService();
+    csvService.Export(ruleCsvPath, [minusRule]);
+    var exportedCsv = File.ReadAllText(ruleCsvPath);
+    AssertTrue(exportedCsv.Contains("\"'=SUM(A1:A2)\"", StringComparison.Ordinal), "rule CSV export should neutralize formula in Note");
+
+    var reimported = new List<ReplacementRule>();
+    csvService.ImportAndMerge(ruleCsvPath, reimported);
+    AssertEqual("-", reimported[0].Target, "rule CSV round-trip should preserve literal '-' Target without corruption");
+}
+
+static void TestExcelWorkbookSecurity()
+{
+    using var temp = new TempDirectory();
+    var hugeColPath = Path.Combine(temp.Path, "huge_col.xlsx");
+    CreateWorkbook(hugeColPath, ("Sheet1", new[] { new[] { "ok" } }));
+    using (var archive = ZipFile.Open(hugeColPath, ZipArchiveMode.Update))
+    {
+        archive.GetEntry("xl/worksheets/sheet1.xml")?.Delete();
+        AddXml(archive, "xl/worksheets/sheet1.xml",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+              <sheetData>
+                <row r="1"><c r="ZZZZZZ1" t="inlineStr"><is>boom</is></c></row>
+              </sheetData>
+            </worksheet>
+            """);
+    }
+
+    AssertThrows<InvalidOperationException>(() => new ExcelWorkbookService().ReadSheetRows(hugeColPath, "Sheet1"), "column beyond XFD should be rejected");
+
+    var dtdPath = Path.Combine(temp.Path, "dtd.xlsx");
+    CreateWorkbook(dtdPath, ("Sheet1", new[] { new[] { "ok" } }));
+    using (var archive = ZipFile.Open(dtdPath, ZipArchiveMode.Update))
+    {
+        archive.GetEntry("xl/workbook.xml")?.Delete();
+        AddXml(archive, "xl/workbook.xml",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE workbook [<!ENTITY test "x">]>
+            <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" />
+            """);
+    }
+
+    AssertThrows<System.Xml.XmlException>(() => new ExcelWorkbookService().ListSheets(dtdPath), "XML with DTD should be rejected");
+}
+
+static void TestAppDataPathsFallback()
+{
+    using var temp = new TempDirectory();
+    var baseDir = Path.Combine(temp.Path, "install");
+    var baseData = Path.Combine(baseDir, "Data");
+    var localAppData = Path.Combine(temp.Path, "localappdata");
+    Directory.CreateDirectory(baseData);
+    File.WriteAllText(Path.Combine(baseData, "app_settings.json"), "{\"ConfirmBeforeRun\":false}");
+
+    var resolved = AppDataPaths.ResolveDataDirectory(baseDir, localAppData, isWritableProbe: _ => false);
+    var expected = Path.Combine(localAppData, "MojiSafeConverter", "Data");
+    AssertEqual(expected, resolved, "unwritable base directory should fall back to LocalAppData");
+    AssertTrue(File.Exists(Path.Combine(expected, "app_settings.json")), "seed files should be copied to fallback Data directory");
+}
+
+static void TestDefaultRulesAndSurrogatePairRules()
+{
+    var ruleFileName = $"replacement_rules_default_clean_{Guid.NewGuid():N}.json";
+    var repo = new RuleRepository(ruleFileName);
+    try
+    {
+        var defaults = repo.Load();
+        AssertFalse(defaults.Any(r => r.Source is "テスト" or "TEST" or "0123456789" or "ABC-DEF"), "default rules must not include test string rules");
+        AssertFalse(defaults.Any(r => r.Source == r.Target), "default rules must not include no-op identity rules");
+    }
+    finally
+    {
+        if (File.Exists(repo.FilePath))
+        {
+            File.Delete(repo.FilePath);
+        }
+    }
+
+    using var temp = new TempDirectory();
+    var csvPath = Path.Combine(temp.Path, "surrogate_rules.csv");
+    var tsuchiyoshi = "𠮷";
+    var csvService = new RuleCsvService();
+    csvService.Export(csvPath, [CharacterRule(tsuchiyoshi, "吉")]);
+
+    var imported = new List<ReplacementRule>();
+    var importResult = csvService.ImportAndMerge(csvPath, imported);
+    AssertEqual("1", importResult.AddedCount.ToString(), "CSV import should accept surrogate-pair Character rule");
+    AssertEqual(tsuchiyoshi, imported[0].Source, "surrogate-pair Source should round-trip");
+
+    var conflicts = new RuleConflictService().FindConflicts([StringRule($"山{tsuchiyoshi}", "山吉", 10), CharacterRule(tsuchiyoshi, "吉")]);
+    AssertTrue(conflicts.Any(c => c.ConflictType == "文字列 + 1文字"), "conflict service should include surrogate-pair Character rules");
+}
+
+static void TestCliPresetMergeAndHelpArgSafety()
+{
+    using var temp = new TempDirectory();
+    var helpNamedInput = Path.Combine(temp.Path, "help");
+    var output = Path.Combine(temp.Path, "out.txt");
+    var emptyRulesPath = Path.Combine(temp.Path, "empty_rules.json");
+    File.WriteAllText(helpNamedInput, "A\u200BB €", new UTF8Encoding(false));
+    File.WriteAllText(emptyRulesPath, "[]", new UTF8Encoding(false));
+
+    using var stdout = new StringWriter();
+    using var stderr = new StringWriter();
+    var exitCode = CliProgram.Run(
+        ["convert", helpNamedInput, output, "--output-encoding", "shift_jis", "--rules", emptyRulesPath],
+        stdout,
+        stderr);
+
+    AssertEqual("0", exitCode.ToString(), "input file named 'help' should convert instead of printing help");
+    var converted = File.ReadAllText(output, Encoding.GetEncoding(932)).Trim();
+    AssertEqual("AB EUR", converted, "CLI should merge preset rules (strip zero-width space and replace euro sign)");
+}
+
+static void TestReplaceAndSimulateUnmappableTargetConsistency()
+{
+    var replacer = new TextReplacer();
+    var win1252Strict = EncodingCatalog.GetEncoding("windows-1252", strict: true);
+    var options = Options(outputEncoding: "windows-1252");
+    var rules = new List<ReplacementRule>
+    {
+        CharacterRule("¢", "セント"),
+        CharacterRule("☺", "☺カ")
+    };
+
+    var logs = new List<ReplacementLogEntry>();
+    var replacedCent = replacer.Replace("100¢", rules, options, win1252Strict, "mem.txt", 1, 0, logs);
+    var simCent = replacer.Simulate("100¢", rules, options, win1252Strict);
+    AssertEqual("100¢", replacedCent, "valid windows-1252 '¢' should not be replaced by unmappable Japanese target");
+    AssertEqual(replacedCent, simCent.AfterFallback, "Simulate and Replace must match for '¢'");
+    AssertEqual("0", logs.Count.ToString(), "skipped incompatible rule on valid character should emit no logs");
+
+    var unmappableLogs = new List<ReplacementLogEntry>();
+    var replacedSmile = replacer.Replace("☺", rules, options, win1252Strict, "mem.txt", 1, 0, unmappableLogs);
+    var simSmile = replacer.Simulate("☺", rules, options, win1252Strict);
+    AssertEqual("[U+263A]", replacedSmile, "unmappable character with unmappable rule Target should fall back once");
+    AssertEqual(replacedSmile, simSmile.AfterFallback, "Simulate and Replace must match when rule Target is unmappable");
+    AssertEqual("1", unmappableLogs.Count.ToString(), "must not emit duplicate ReplacedByRule + UnmappableFallback logs");
+}
+
+static void TestLocalizationPreservesCustomKanji()
+{
+    var jaPath = Path.Combine(AppDataPaths.DataDirectory, "Localization", "Strings.ja.json");
+    var service = new LocalizationService();
+    service.Load("ja");
+    var originalContent = File.ReadAllText(jaPath);
+    try
+    {
+        var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(originalContent) ?? [];
+        dict["Custom.TestKanji"] = "蟷螂(螳)・百足(蜈)・譁・霎";
+        File.WriteAllText(jaPath, JsonSerializer.Serialize(dict));
+
+        var reloaded = new LocalizationService();
+        reloaded.Load("ja");
+        AssertEqual("蟷螂(螳)・百足(蜈)・譁・霎", reloaded.Text("Custom.TestKanji"), "valid Kanji must not trigger mojibake overwrite");
+    }
+    finally
+    {
+        File.WriteAllText(jaPath, originalContent);
+    }
+}
+
+static void TestAtomicOutputAndDetectorBoundary()
+{
+    using var temp = new TempDirectory();
+    var input = Path.Combine(temp.Path, "in.txt");
+    var output = Path.Combine(temp.Path, "out.txt");
+    File.WriteAllText(input, "line1\nline2", new UTF8Encoding(false));
+    File.WriteAllText(output, "existing-safe-content", new UTF8Encoding(false));
+
+    using var cts = new CancellationTokenSource();
+    cts.Cancel();
+    AssertThrows<OperationCanceledException>(() =>
+        new FileProcessor().Process(
+            new ProcessingOptions
+            {
+                InputFilePath = input,
+                OutputFilePath = output,
+                InputEncodingName = "UTF-8",
+                OutputEncodingName = "UTF-8",
+                FallbackMode = "[U+XXXX]"
+            },
+            [],
+            cancellationToken: cts.Token),
+        "canceled processing should throw OperationCanceledException");
+    AssertEqual("existing-safe-content", File.ReadAllText(output), "existing output file must remain untouched when conversion is canceled");
+
+    var boundaryFile = Path.Combine(temp.Path, "boundary_utf8.txt");
+    var prefixLength = EncodingDetector.MaxSampleBytes - 1; // 1 byte left at 256 KB boundary -> splits 3-byte UTF-8 char 'あ'
+    var builder = new StringBuilder(prefixLength + 32);
+    builder.Append('A', prefixLength);
+    builder.Append("あいうえお");
+    File.WriteAllText(boundaryFile, builder.ToString(), new UTF8Encoding(false));
+
+    var detected = new EncodingDetector().Detect(boundaryFile);
+    AssertEqual("UTF-8", detected.DisplayName, "UTF-8 file with multi-byte char split across 256 KB sample boundary should still detect as UTF-8");
+}
+
+static void AssertThrows<TException>(Action action, string message) where TException : Exception
+{
+    try
+    {
+        action();
+    }
+    catch (TException)
+    {
+        return;
+    }
+    catch (Exception ex)
+    {
+        throw new InvalidOperationException($"{message}. Expected {typeof(TException).Name}, actual {ex.GetType().Name}: {ex.Message}");
+    }
+
+    throw new InvalidOperationException($"{message}. Expected {typeof(TException).Name}, but no exception was thrown.");
 }
 
 static ProcessingOptions Options(string outputEncoding = "UTF-8")

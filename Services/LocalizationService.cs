@@ -5,7 +5,7 @@ namespace MojiSafe_Converter.Services;
 
 public sealed class LocalizationService
 {
-    private readonly string _directory = Path.Combine(AppContext.BaseDirectory, "Data", "Localization");
+    private readonly string _directory = Path.Combine(AppDataPaths.DataDirectory, "Localization");
     private Dictionary<string, string> _strings = [];
 
     public string CurrentLanguage { get; private set; } = "ja";
@@ -64,10 +64,15 @@ public sealed class LocalizationService
     private void WriteDefaultIfMissing(string fileName, Dictionary<string, string> values)
     {
         var path = Path.Combine(_directory, fileName);
-        if (File.Exists(path) && !ContainsMojibake(path))
+        if (File.Exists(path))
         {
-            MergeMissingKeys(path, values);
-            return;
+            if (!ContainsMojibake(path))
+            {
+                MergeMissingKeys(path, values);
+                return;
+            }
+
+            BackupCorruptedLocalizationFile(path);
         }
 
         var json = JsonSerializer.Serialize(values, new JsonSerializerOptions
@@ -109,6 +114,7 @@ public sealed class LocalizationService
         }
         catch
         {
+            BackupCorruptedLocalizationFile(path);
             var json = JsonSerializer.Serialize(defaultValues, new JsonSerializerOptions
             {
                 WriteIndented = true,
@@ -118,17 +124,36 @@ public sealed class LocalizationService
         }
     }
 
+    private static void BackupCorruptedLocalizationFile(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            var backupPath = $"{path}.bak_{DateTime.Now:yyyyMMdd_HHmmss}";
+            if (!File.Exists(backupPath))
+            {
+                File.Copy(path, backupPath, overwrite: false);
+            }
+        }
+        catch
+        {
+        }
+    }
+
     private static bool ContainsMojibake(string path)
     {
         try
         {
             var text = File.ReadAllText(path);
-            return text.Contains('繧')
-                || text.Contains('縺')
-                || text.Contains('蜈')
-                || text.Contains('譁')
-                || text.Contains('螳')
-                || text.Contains('霎');
+            return text.Contains('\uFFFD')
+                || text.Contains("縺吶", StringComparison.Ordinal)
+                || text.Contains("繧｢繝", StringComparison.Ordinal)
+                || text.Contains("繝ｼ", StringComparison.Ordinal)
+                || text.Contains("蠕ｩ蜈", StringComparison.Ordinal);
         }
         catch
         {

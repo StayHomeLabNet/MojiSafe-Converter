@@ -6,7 +6,7 @@ namespace MojiSafe_Converter.Services;
 
 public sealed class AppSettingsRepository
 {
-    private readonly string _filePath = Path.Combine(AppContext.BaseDirectory, "Data", "app_settings.json");
+    private readonly string _filePath = Path.Combine(AppDataPaths.DataDirectory, "app_settings.json");
 
     public AppSettings Load()
     {

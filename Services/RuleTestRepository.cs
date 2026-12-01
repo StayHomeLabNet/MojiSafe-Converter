@@ -18,7 +18,7 @@ public sealed class RuleTestRepository
     public void SetRuleFile(string ruleFileName)
     {
         var safeName = Path.GetFileNameWithoutExtension(string.IsNullOrWhiteSpace(ruleFileName) ? "replacement_rules" : ruleFileName);
-        _filePath = Path.Combine(AppContext.BaseDirectory, "Data", $"{safeName}.tests.json");
+        _filePath = Path.Combine(AppDataPaths.DataDirectory, $"{safeName}.tests.json");
     }
 
     public List<RuleTestCase> Load()

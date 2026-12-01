@@ -5,7 +5,7 @@ namespace MojiSafe_Converter.Services;
 
 public sealed class RuleBackupService
 {
-    public string BackupDirectory => Path.Combine(AppContext.BaseDirectory, "Data", "Backups");
+    public string BackupDirectory => Path.Combine(AppDataPaths.DataDirectory, "Backups");
 
     public List<ReplacementRule> LoadBackup(string filePath)
     {

@@ -6,7 +6,7 @@ namespace MojiSafe_Converter.Services;
 
 public sealed class ProfileRepository
 {
-    private readonly string _filePath = Path.Combine(AppContext.BaseDirectory, "Data", "profiles.json");
+    private readonly string _filePath = Path.Combine(AppDataPaths.DataDirectory, "profiles.json");
 
     public string FilePath => _filePath;
 

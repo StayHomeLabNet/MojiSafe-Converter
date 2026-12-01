@@ -65,7 +65,7 @@ public static class Program
 
     private static int RunConvert(string[] args, TextWriter output)
     {
-        if (args.Length == 0 || args.Any(IsHelp))
+        if (args.Length == 0 || ContainsHelpOption(args))
         {
             PrintConvertHelp(output);
             return args.Length == 0 ? ArgumentError : Success;
@@ -82,7 +82,7 @@ public static class Program
             parsed.FallbackMode,
             parsed.ExcelSheetName);
 
-        var rules = LoadRules(parsed.RulePath ?? profile?.RuleFileName ?? "replacement_rules.json");
+        var rules = LoadActiveRules(parsed.RulePath ?? profile?.RuleFileName ?? "replacement_rules.json", options.OutputEncodingName);
         var result = parsed.Preview
             ? new FileProcessor().Preview(options, rules)
             : new FileProcessor().Process(options, rules);
@@ -96,7 +96,7 @@ public static class Program
 
     private static int RunCheck(string[] args, TextWriter output)
     {
-        if (args.Length == 0 || args.Any(IsHelp))
+        if (args.Length == 0 || ContainsHelpOption(args))
         {
             PrintCheckHelp(output);
             return args.Length == 0 ? ArgumentError : Success;
@@ -113,7 +113,7 @@ public static class Program
             parsed.FallbackMode,
             parsed.ExcelSheetName);
 
-        var rules = LoadRules(parsed.RulePath ?? profile?.RuleFileName ?? "replacement_rules.json");
+        var rules = LoadActiveRules(parsed.RulePath ?? profile?.RuleFileName ?? "replacement_rules.json", options.OutputEncodingName);
         var result = new FileProcessor().Preview(options, rules);
         var checkResult = new ConversionCheckService().Create(result);
         var report = new ProcessingReportService().CreateForCheck(options, result, checkResult);
@@ -132,7 +132,7 @@ public static class Program
 
     private static int RunBatch(string[] args, TextWriter output, TextWriter error)
     {
-        if (args.Length == 0 || args.Any(IsHelp))
+        if (args.Length == 0 || ContainsHelpOption(args))
         {
             PrintBatchHelp(output);
             return args.Length == 0 ? ArgumentError : Success;
@@ -161,7 +161,7 @@ public static class Program
             parsed.FallbackMode,
             parsed.ExcelSheetName);
 
-        var rules = LoadRules(parsed.RulePath ?? profile?.RuleFileName ?? "replacement_rules.json");
+        var rules = LoadActiveRules(parsed.RulePath ?? profile?.RuleFileName ?? "replacement_rules.json", options.OutputEncodingName);
         var namingOptions = new BatchOutputNamingOptions
         {
             Pattern = parsed.Pattern ?? "{name}_converted{ext}",
@@ -421,6 +421,12 @@ public static class Program
         };
     }
 
+    private static List<ReplacementRule> LoadActiveRules(string rulePath, string outputEncodingName)
+    {
+        var userRules = LoadRules(rulePath);
+        return new RulePresetService().MergePresetAndUserRules(outputEncodingName, userRules);
+    }
+
     private static List<ReplacementRule> LoadRules(string rulePath)
     {
         if (Path.IsPathRooted(rulePath) || rulePath.Contains(Path.DirectorySeparatorChar) || rulePath.Contains(Path.AltDirectorySeparatorChar))
@@ -615,12 +621,55 @@ public static class Program
         return ArgumentError;
     }
 
+    private static readonly HashSet<string> ValueOptions = new(StringComparer.Ordinal)
+    {
+        "--input-encoding",
+        "--output-encoding",
+        "--fallback",
+        "--rules",
+        "--profile",
+        "--json-report",
+        "--report",
+        "--sheet",
+        "--pattern",
+        "--preset"
+    };
+
+    private static bool ContainsHelpOption(string[] args)
+    {
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i];
+            if (arg == "--")
+            {
+                return false;
+            }
+
+            if (IsHelpOption(arg))
+            {
+                return true;
+            }
+
+            if (ValueOptions.Contains(arg) && i + 1 < args.Length && !IsHelpOption(args[i + 1]))
+            {
+                i++;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsHelpOption(string value)
+    {
+        return string.Equals(value, "--help", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, "-h", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, "/?", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool IsHelp(string value)
     {
         return string.Equals(value, "help", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(value, "--help", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(value, "-h", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(value, "/?", StringComparison.OrdinalIgnoreCase);
+            || IsHelpOption(value);
     }
 
     private static void PrintHelp(TextWriter output)

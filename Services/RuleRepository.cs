@@ -23,7 +23,7 @@ public sealed class RuleRepository
             ruleFileName = "replacement_rules.json";
         }
 
-        _filePath = Path.Combine(AppContext.BaseDirectory, "Data", Path.GetFileName(ruleFileName));
+        _filePath = Path.Combine(AppDataPaths.DataDirectory, Path.GetFileName(ruleFileName));
     }
 
     public List<ReplacementRule> Load()
@@ -89,10 +89,6 @@ public sealed class RuleRepository
     {
         var rules = new List<ReplacementRule>();
 
-        AddStringRule(rules, "テスト", "てすと", "テスト文字列", "文字列置換テスト", 10);
-        AddStringRule(rules, "TEST", "test", "テスト文字列", "English  test", 10);
-        AddStringRule(rules, "0123456789", "123456789", "コード", "テスト用コード", 20);
-        AddStringRule(rules, "ABC-DEF", "ABCDEF", "コード", "テスト用コード", 20);
         AddStringRule(rules, "ヶ所", "ケ所", "カナ", "小書き文字", 100);
 
         foreach (var (source, target, category, note) in CharacterRuleDefinitions())
@@ -112,7 +108,6 @@ public sealed class RuleRepository
             ("―", "-", "記号", "horizontal bar"),
             ("‐", "-", "記号", "hyphen"),
             ("‒", "-", "記号", "figure dash"),
-            ("ー", "ー", "カナ", "長音符"),
             ("•", "・", "記号", "bullet"),
             ("·", "・", "記号", "middle dot"),
             ("⋅", "・", "記号", "dot operator"),
@@ -124,8 +119,6 @@ public sealed class RuleRepository
             ("’", "'", "記号", "right single quotation mark"),
             ("　", " ", "空白", "全角スペース"),
             ("〜", "～", "記号", "波ダッシュ"),
-            ("¢", "セント", "単位", "cent sign"),
-            ("£", "ポンド", "単位", "pound sign"),
             ("€", "EUR", "単位", "euro sign"),
             ("№", "No.", "記号", "numero sign"),
             ("℡", "TEL", "記号", "telephone sign"),
@@ -177,7 +170,6 @@ public sealed class RuleRepository
             ("槇", "槙", "人名地名", "異体字"),
             ("舘", "館", "人名地名", "異体字"),
             ("薗", "園", "人名地名", "異体字"),
-            ("之", "之", "人名地名", "そのまま保持"),
             ("館", "館", "人名地名", "異体字"),
             ("ヶ", "ケ", "カナ", "小書き文字"),
             ("ヵ", "カ", "カナ", "小書き文字"),

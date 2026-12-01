@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Xml;
 using System.Xml.Linq;
 using MojiSafe_Converter.Models;
 
@@ -6,6 +7,10 @@ namespace MojiSafe_Converter.Services;
 
 public sealed class ExcelWorkbookService
 {
+    public const int MaxExcelColumns = 16384; // XFD
+    public const long MaxXmlPartBytes = 64L * 1024 * 1024;
+    public const long MaxXmlCharacters = 32L * 1024 * 1024;
+
     private static readonly XNamespace MainNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static readonly XNamespace RelNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly XNamespace PackageRelNs = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -62,13 +67,16 @@ public sealed class ExcelWorkbookService
     {
         var workbook = LoadXml(archive, "xl/workbook.xml");
         var relationships = LoadXml(archive, "xl/_rels/workbook.xml.rels");
-        var relationshipMap = relationships.Root?
-            .Elements(PackageRelNs + "Relationship")
-            .ToDictionary(
-                element => element.Attribute("Id")?.Value ?? string.Empty,
-                element => NormalizeWorksheetPath(element.Attribute("Target")?.Value ?? string.Empty),
-                StringComparer.OrdinalIgnoreCase)
-            ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var relationshipMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var element in relationships.Root?.Elements(PackageRelNs + "Relationship") ?? [])
+        {
+            var id = element.Attribute("Id")?.Value ?? string.Empty;
+            var target = element.Attribute("Target")?.Value ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(target))
+            {
+                relationshipMap[id] = NormalizeWorksheetPath(target);
+            }
+        }
 
         var result = new List<ExcelSheetInfo>();
         foreach (var sheetElement in workbook.Root?.Element(MainNs + "sheets")?.Elements(MainNs + "sheet") ?? [])
@@ -98,8 +106,7 @@ public sealed class ExcelWorkbookService
             return [];
         }
 
-        using var stream = entry.Open();
-        var document = XDocument.Load(stream);
+        var document = LoadSafeXmlEntry(entry);
         return document.Root?
             .Elements(MainNs + "si")
             .Select(ReadSharedStringItem)
@@ -193,52 +200,145 @@ public sealed class ExcelWorkbookService
         }
 
         var column = 0;
-        var found = false;
+        var letterCount = 0;
         foreach (var ch in reference)
         {
-            if (char.IsLetter(ch))
+            var upper = char.ToUpperInvariant(ch);
+            if (upper is >= 'A' and <= 'Z')
             {
-                column = (column * 26) + (char.ToUpperInvariant(ch) - 'A' + 1);
-                found = true;
+                letterCount++;
+                if (letterCount > 3)
+                {
+                    throw new InvalidOperationException($"Excel column reference exceeds maximum supported column (XFD): {reference}");
+                }
+
+                column = (column * 26) + (upper - 'A' + 1);
                 continue;
             }
 
             break;
         }
 
-        return found ? column - 1 : -1;
+        if (letterCount == 0)
+        {
+            return -1;
+        }
+
+        if (column > MaxExcelColumns)
+        {
+            throw new InvalidOperationException($"Excel column reference exceeds maximum supported column (XFD): {reference}");
+        }
+
+        return column - 1;
     }
 
     private static XDocument LoadXml(ZipArchive archive, string path)
     {
-        var entry = archive.GetEntry(path.Replace('\\', '/'));
+        var normalizedPath = path.Replace('\\', '/');
+        var entry = archive.GetEntry(normalizedPath);
         if (entry is null)
         {
             throw new InvalidOperationException($"Workbook part not found: {path}");
         }
 
-        using var stream = entry.Open();
-        return XDocument.Load(stream);
+        return LoadSafeXmlEntry(entry);
+    }
+
+    private static XDocument LoadSafeXmlEntry(ZipArchiveEntry entry)
+    {
+        if (entry.Length > MaxXmlPartBytes)
+        {
+            throw new InvalidOperationException($"Workbook XML part '{entry.FullName}' exceeds size limit ({MaxXmlPartBytes / (1024 * 1024)} MB).");
+        }
+
+        using var rawStream = entry.Open();
+        using var boundedStream = new BoundedReadStream(rawStream, MaxXmlPartBytes, entry.FullName);
+        var settings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersFromEntities = 1024,
+            MaxCharactersInDocument = MaxXmlCharacters
+        };
+
+        using var xmlReader = XmlReader.Create(boundedStream, settings);
+        return XDocument.Load(xmlReader);
     }
 
     private static string NormalizeWorksheetPath(string target)
     {
         var normalized = target.Replace('\\', '/');
-        if (normalized.StartsWith("/xl/", StringComparison.OrdinalIgnoreCase))
+        var rawPath = normalized.StartsWith("/xl/", StringComparison.OrdinalIgnoreCase)
+            ? normalized.TrimStart('/')
+            : normalized.StartsWith("xl/", StringComparison.OrdinalIgnoreCase)
+                ? normalized
+                : normalized.StartsWith('/')
+                    ? normalized.TrimStart('/')
+                    : $"xl/{normalized.TrimStart('/')}";
+
+        var segments = new List<string>();
+        foreach (var part in rawPath.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
-            return normalized.TrimStart('/');
+            if (part == ".")
+            {
+                continue;
+            }
+
+            if (part == "..")
+            {
+                if (segments.Count == 0)
+                {
+                    throw new InvalidOperationException($"Invalid worksheet path in workbook relationships: {target}");
+                }
+
+                segments.RemoveAt(segments.Count - 1);
+                continue;
+            }
+
+            segments.Add(part);
         }
 
-        if (normalized.StartsWith("xl/", StringComparison.OrdinalIgnoreCase))
+        var resolved = string.Join("/", segments);
+        if (!resolved.StartsWith("xl/", StringComparison.OrdinalIgnoreCase))
         {
-            return normalized;
+            throw new InvalidOperationException($"Invalid worksheet path outside xl/ package root: {target}");
         }
 
-        if (normalized.StartsWith("/"))
+        return resolved;
+    }
+
+    private sealed class BoundedReadStream(Stream inner, long maxBytes, string entryName) : Stream
+    {
+        private long _totalRead;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
         {
-            return normalized.TrimStart('/');
+            get => _totalRead;
+            set => throw new NotSupportedException();
         }
 
-        return $"xl/{normalized.TrimStart('/')}";
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = inner.Read(buffer, offset, count);
+            _totalRead += read;
+            if (_totalRead > maxBytes)
+            {
+                throw new InvalidOperationException($"Workbook XML part '{entryName}' exceeds size limit ({maxBytes / (1024 * 1024)} MB).");
+            }
+
+            return read;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

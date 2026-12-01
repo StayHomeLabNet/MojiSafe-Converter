@@ -9,7 +9,7 @@
 
 [機能](#機能) ・ [インストール](#インストール) ・ [対応文字コード](#対応文字コード) ・ [クイックスタート](#クイックスタート) ・ [ショートカット](#ショートカット) ・ [CLI](#cli) ・ [開発](#開発) ・ [ライセンス](#ライセンス)
 
-![version](https://img.shields.io/badge/version-1.0.0-blue)
+![version](https://img.shields.io/badge/version-1.0.1-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![platform](https://img.shields.io/badge/platform-Windows-orange)
 ![app](https://img.shields.io/badge/app-WinForms-purple)
@@ -214,7 +214,7 @@ Data\
   PackageImportBackups\
 ```
 
-`dotnet publish` で出力したフォルダごと配布した場合、利用者が実行した `MojiSafe Converter.exe` と同じ場所にある `Data` が使われます。
+`dotnet publish` で出力したフォルダごと配布した場合、利用者が実行した `MojiSafe Converter.exe` と同じ場所にある `Data` が使われます。`Program Files` 配下や UNC ネットワーク共有など書き込み権限のない場所に配置した場合は、自動的に `%LocalAppData%\MojiSafeConverter\Data` へフォールバックします（環境変数 `MOJISAFE_DATA_DIR` での明示指定も可能です）。
 
 辞書や設定を別PCへ移す場合は、アプリ内の `設定エクスポート` / `設定インポート` を使うのが安全です。
 

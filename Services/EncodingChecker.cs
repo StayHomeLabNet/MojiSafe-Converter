@@ -28,6 +28,17 @@ public sealed class EncodingChecker
         return EncodingCatalog.NormalizeDisplayName(name);
     }
 
+    public static bool IsSingleScalar(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+
+        var status = Rune.DecodeFromUtf16(value.AsSpan(), out _, out var consumed);
+        return status == OperationStatus.Done && consumed == value.Length;
+    }
+
     public static string ToCodePoint(string value)
     {
         if (string.IsNullOrEmpty(value))

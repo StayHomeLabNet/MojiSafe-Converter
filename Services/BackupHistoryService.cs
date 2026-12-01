@@ -5,7 +5,7 @@ namespace MojiSafe_Converter.Services;
 
 public sealed class BackupHistoryService
 {
-    private readonly string _dataDirectory = Path.Combine(AppContext.BaseDirectory, "Data");
+    private readonly string _dataDirectory = AppDataPaths.DataDirectory;
 
     public string DictionaryBackupDirectory => Path.Combine(_dataDirectory, "Backups");
     public string SettingsBackupDirectory => Path.Combine(_dataDirectory, "PackageImportBackups");
@@ -93,8 +93,7 @@ public sealed class BackupHistoryService
     private string BackupCurrentSettings()
     {
         var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-        var backupDirectory = Path.Combine(SettingsBackupDirectory, $"restore_before_{timestamp}");
-        Directory.CreateDirectory(backupDirectory);
+        var backupDirectory = SettingsPackageService.CreateUniqueDirectory(SettingsBackupDirectory, $"restore_before_{timestamp}");
 
         foreach (var filePath in Directory.EnumerateFiles(_dataDirectory, "*.json"))
         {

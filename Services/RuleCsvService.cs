@@ -37,8 +37,8 @@ public sealed class RuleCsvService
             {
                 EscapeCsv(rule.Source),
                 EscapeCsv(rule.Target),
-                EscapeCsv(rule.Category),
-                EscapeCsv(rule.Note),
+                CsvSecurityHelper.EscapeSafeCsv(rule.Category),
+                CsvSecurityHelper.EscapeSafeCsv(rule.Note),
                 rule.Enabled ? "true" : "false",
                 EscapeCsv(rule.RuleType),
                 EscapeCsv(rule.MatchType),
@@ -145,7 +145,7 @@ public sealed class RuleCsvService
             return false;
         }
 
-        if (rule.RuleType == RuleTypes.Character && rule.Source.Length != 1)
+        if (rule.RuleType == RuleTypes.Character && !EncodingChecker.IsSingleScalar(rule.Source))
         {
             error = $"{lineNumber}行目: Character ルールの Source は1文字にしてください。";
             return false;

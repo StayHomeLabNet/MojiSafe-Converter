@@ -10,7 +10,7 @@ public sealed class RulePresetService
         var rules = new List<ReplacementRule>();
 
         AddCommonRules(rules);
-        if (presetName is "cp932" or "shift_jis")
+        if (presetName is "cp932" or "shift_jis" or "euc_jp" or "iso_2022_jp")
         {
             AddJapaneseCompatibilityRules(rules);
         }

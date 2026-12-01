@@ -5,7 +5,7 @@ namespace MojiSafe_Converter.Services;
 
 public sealed class OutputNamePresetRepository
 {
-    private readonly string _filePath = Path.Combine(AppContext.BaseDirectory, "Data", "output_name_presets.json");
+    private readonly string _filePath = Path.Combine(AppDataPaths.DataDirectory, "output_name_presets.json");
 
     public List<string> Load()
     {
