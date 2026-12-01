@@ -27,6 +27,7 @@ partial class MainForm
     private Button btnExportSettings = null!;
     private Button btnImportSettings = null!;
     private Button btnBackupHistory = null!;
+    private Button btnCheckUpdate = null!;
     private Button btnOpenProfileLocation = null!;
     private Button btnCancelProcessing = null!;
     private Button btnAddFromSummary = null!;
@@ -106,6 +107,7 @@ partial class MainForm
         btnExportSettings = new Button();
         btnImportSettings = new Button();
         btnBackupHistory = new Button();
+        btnCheckUpdate = new Button();
         btnOpenProfileLocation = new Button();
         btnCancelProcessing = new Button();
         btnAddFromSummary = new Button();
@@ -307,6 +309,10 @@ partial class MainForm
         btnBackupHistory.Size = new Size(120, 30);
         btnBackupHistory.Text = "バックアップ履歴";
         btnBackupHistory.Click += BtnBackupHistory_Click;
+        btnCheckUpdate.Location = new Point(648, 160);
+        btnCheckUpdate.Size = new Size(92, 30);
+        btnCheckUpdate.Text = "更新確認";
+        btnCheckUpdate.Click += BtnCheckUpdate_Click;
         btnOpenProfileLocation.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         btnOpenProfileLocation.Location = new Point(812, 160);
         btnOpenProfileLocation.Size = new Size(170, 30);
@@ -571,9 +577,9 @@ partial class MainForm
         // 
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(1220, 820);
-        Controls.AddRange(new Control[] { lblInput, txtInput, btnSelectExcelSheet, btnBrowseInput, lblOutput, txtOutput, btnChangeOutputName, btnBrowseOutput, lblInputEncoding, cmbInputEncoding, btnDetectInputEncoding, lblOutputEncoding, cmbOutputEncoding, lblFallback, cmbFallback, btnRun, btnCheck, btnPreview, lblProfile, cmbProfile, btnSaveProfile, btnCloneProfile, btnEditCsvColumns, btnBatchRun, lblLanguage, cmbLanguage, chkConfirmBeforeRun, btnReloadRules, btnEditRules, btnExportSettings, btnImportSettings, btnBackupHistory, btnOpenProfileLocation, lblRuleStatus, tabControl, lblResult, progressProcessing, btnCancelProcessing });
-        MinimumSize = new Size(1120, 760);
+        ClientSize = new Size(1260, 820);
+        Controls.AddRange(new Control[] { lblInput, txtInput, btnSelectExcelSheet, btnBrowseInput, lblOutput, txtOutput, btnChangeOutputName, btnBrowseOutput, lblInputEncoding, cmbInputEncoding, btnDetectInputEncoding, lblOutputEncoding, cmbOutputEncoding, lblFallback, cmbFallback, btnRun, btnCheck, btnPreview, lblProfile, cmbProfile, btnSaveProfile, btnCloneProfile, btnEditCsvColumns, btnBatchRun, lblLanguage, cmbLanguage, chkConfirmBeforeRun, btnReloadRules, btnEditRules, btnExportSettings, btnImportSettings, btnBackupHistory, btnCheckUpdate, btnOpenProfileLocation, lblRuleStatus, tabControl, lblResult, progressProcessing, btnCancelProcessing });
+        MinimumSize = new Size(1180, 760);
         Name = "MainForm";
         StartPosition = FormStartPosition.CenterScreen;
         Text = "MojiSafe Converter";

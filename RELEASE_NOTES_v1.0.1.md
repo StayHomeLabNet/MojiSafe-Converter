@@ -27,6 +27,7 @@ This maintenance release focuses on security hardening, data integrity fixes, GU
 - **Surrogate-pair rule support**: Unified single-scalar (`Rune`) validation across `AddRuleForm`, `RuleCsvService`, and `RuleConflictService`.
 - **Unmappable target & simulator consistency**: Unified `TextReplacer.Replace` and `Simulate` pipelines, prevented replacements whose `Target` cannot be encoded in the target encoding, and eliminated duplicate logging.
 - **Localization & UI fixes**: Fixed a mojibake error dialog title in `MainForm` and refined `LocalizationService.ContainsMojibake` to avoid false positives on valid Kanji while backing up corrupted localization files before reset.
+- **In-app self-update**: Added a `Check updates` button (`AppUpdateService`) to check GitHub Releases for newer versions, download the matching Windows binary (`.exe` / `.zip`), verify its signature/URL and PE header, replace the executable, and restart automatically.
 - **Reliability & large-file handling**:
   - Added unique directory suffixes for same-second backups.
   - Wrote converted outputs to temporary files before atomic commit so canceled or failed runs do not leave partial files.
@@ -61,6 +62,7 @@ This maintenance release focuses on security hardening, data integrity fixes, GU
 - **サロゲートペア 1 文字ルールの統一**: `AddRuleForm`・`RuleCsvService`・`RuleConflictService` の 1 文字判定を Unicode スカラー値（`Rune`）単位に統一しました。
 - **置換先未対応時の挙動とシミュレーター整合性**: `TextReplacer.Replace` と `Simulate` の処理パイプラインを統一し、出力文字コードで表現できない置換先への変換や二重ログ出力を防止しました。
 - **文字化け修正・ローカライズ誤判定の防止**: `MainForm` の文字化けしていたエラーダイアログタイトルを修正し、`LocalizationService.ContainsMojibake` が通常の漢字で誤作動しないよう改善（再生成時は `.bak_*` へ退避）しました。
+- **アプリ内アップデート機能**: メイン画面に `更新確認` ボタン（`AppUpdateService`）を追加し、GitHub Releases から最新バージョンを確認して対応バイナリのダウンロード・検証・差し替え再起動をアプリ内で行えるようにしました。
 - **安定性・大容量ファイル対応**:
   - 同秒内バックアップのディレクトリ名衝突を回避しました。
   - 変換結果を一時ファイルへ書き出してから確定する方式に変更し、キャンセルやエラー時に途中ファイルが残らないようにしました。

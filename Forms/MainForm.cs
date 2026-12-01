@@ -24,6 +24,7 @@ public partial class MainForm : Form
     private readonly ReplacementSuggestionService _replacementSuggestionService = new();
     private readonly ConversionCheckService _conversionCheckService = new();
     private readonly ProcessingReportService _processingReportService = new();
+    private readonly AppUpdateService _appUpdateService = new();
     private AppSettings _appSettings = new();
     private RuleRepository _ruleRepository = new();
     private List<ProcessingProfile> _profiles = [];
@@ -87,7 +88,7 @@ public partial class MainForm : Form
 
     private void ApplyLocalization()
     {
-        Text = _localization.Text("App.Title");
+        Text = $"{_localization.Text("App.Title")} {AppUpdateService.FormatVersion(AppUpdateService.GetCurrentVersion())}";
         lblInput.Text = _localization.Text("Main.InputFile");
         lblOutput.Text = _localization.Text("Main.OutputFile");
         lblInputEncoding.Text = _localization.Text("Main.InputEncoding");
@@ -112,6 +113,7 @@ public partial class MainForm : Form
         btnExportSettings.Text = _localization.Text("Main.ExportSettings");
         btnImportSettings.Text = _localization.Text("Main.ImportSettings");
         btnBackupHistory.Text = _localization.Text("Main.BackupHistory");
+        btnCheckUpdate.Text = _localization.Text("Main.CheckUpdate");
         btnOpenProfileLocation.Text = _localization.Text("Main.OpenProfileLocation");
         btnCancelProcessing.Text = _localization.Text("Common.Cancel");
         chkConfirmBeforeRun.Text = _localization.Text("Main.ConfirmBeforeRun");
@@ -1511,6 +1513,129 @@ public partial class MainForm : Form
 
         return string.Join(Environment.NewLine, preview);
     }
+    private async void BtnCheckUpdate_Click(object? sender, EventArgs e)
+    {
+        var originalResultText = lblResult.Text;
+        btnCheckUpdate.Enabled = false;
+        Cursor = Cursors.WaitCursor;
+        lblResult.Text = _localization.Text("Update.Checking");
+
+        var releaseUrlForError = AppUpdateService.ReleasesPageUrl;
+        try
+        {
+            var checkResult = await _appUpdateService.CheckForUpdatesAsync();
+            if (!string.IsNullOrWhiteSpace(checkResult.ReleaseUrl))
+            {
+                releaseUrlForError = checkResult.ReleaseUrl;
+            }
+
+            if (!checkResult.IsUpdateAvailable)
+            {
+                lblResult.Text = originalResultText;
+                MessageBox.Show(
+                    _localization.Format("Update.UpToDate", AppUpdateService.FormatVersion(checkResult.CurrentVersion)),
+                    _localization.Text("Update.Title"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            var latestLabel = AppUpdateService.FormatVersion(checkResult.LatestVersion);
+            var currentLabel = AppUpdateService.FormatVersion(checkResult.CurrentVersion);
+
+            if (checkResult.SelectedAsset is null)
+            {
+                var openBrowser = MessageBox.Show(
+                    _localization.Format("Update.NoAssetPrompt", latestLabel, currentLabel),
+                    _localization.Text("Update.Title"),
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Information);
+                if (openBrowser == DialogResult.Yes)
+                {
+                    OpenUrlInBrowser(releaseUrlForError);
+                }
+
+                lblResult.Text = originalResultText;
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                _localization.Format("Update.AvailablePrompt", latestLabel, currentLabel),
+                _localization.Text("Update.Title"),
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Information);
+            if (confirm != DialogResult.Yes)
+            {
+                lblResult.Text = originalResultText;
+                return;
+            }
+
+            var targetExecutablePath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(targetExecutablePath) || !File.Exists(targetExecutablePath))
+            {
+                OpenUrlInBrowser(releaseUrlForError);
+                lblResult.Text = originalResultText;
+                return;
+            }
+
+            progressProcessing.Visible = true;
+            progressProcessing.Style = ProgressBarStyle.Blocks;
+            progressProcessing.Minimum = 0;
+            progressProcessing.Maximum = 100;
+            progressProcessing.Value = 0;
+
+            var progress = new Progress<int>(percent =>
+            {
+                progressProcessing.Value = Math.Clamp(percent, 0, 100);
+                lblResult.Text = _localization.Format("Update.Downloading", percent);
+            });
+
+            lblResult.Text = _localization.Format("Update.Downloading", 0);
+            var prepared = await _appUpdateService.DownloadAndPrepareUpdateAsync(checkResult, targetExecutablePath, progress);
+            lblResult.Text = _localization.Text("Update.Applying");
+
+            _appUpdateService.LaunchUpdater(prepared);
+            Application.Exit();
+        }
+        catch (Exception ex)
+        {
+            progressProcessing.Visible = false;
+            lblResult.Text = originalResultText;
+            var openBrowser = MessageBox.Show(
+                _localization.Format("Update.Error", ex.Message),
+                _localization.Text("Update.Title"),
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+            if (openBrowser == DialogResult.Yes)
+            {
+                OpenUrlInBrowser(releaseUrlForError);
+            }
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+            btnCheckUpdate.Enabled = true;
+            if (!IsDisposed)
+            {
+                progressProcessing.Visible = false;
+            }
+        }
+    }
+
+    private static void OpenUrlInBrowser(string url)
+    {
+        if (!AppUpdateService.IsTrustedDownloadUrl(url))
+        {
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = url,
+            UseShellExecute = true
+        });
+    }
+
     private void BtnOpenProfileLocation_Click(object? sender, EventArgs e)
     {
         var profileDirectory = Path.GetDirectoryName(_profileRepository.FilePath);
@@ -1999,6 +2124,8 @@ public partial class MainForm : Form
         btnImportSettings.SetBounds(x, y, GetButtonWidth(btnImportSettings, 132), rowHeight);
         x = btnImportSettings.Right + buttonGap;
         btnBackupHistory.SetBounds(x, y, GetButtonWidth(btnBackupHistory, 128), rowHeight);
+        x = btnBackupHistory.Right + buttonGap;
+        btnCheckUpdate.SetBounds(x, y, GetButtonWidth(btnCheckUpdate, 96), rowHeight);
 
         lblLanguage.SetBounds(rightClusterLeft, y + 12, languageLabelWidth, 24);
         cmbLanguage.SetBounds(lblLanguage.Right + 8, y + 2, languageComboWidth, rowHeight - 4);

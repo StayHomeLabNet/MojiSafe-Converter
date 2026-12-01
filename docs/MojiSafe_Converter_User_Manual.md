@@ -36,6 +36,7 @@ The main window is used to select files, encodings, profiles, and conversion opt
 | Preview | Run conversion without saving the output file. |
 | Run | Convert and save the output file. |
 | Tabs | Review replacement logs, unmappable characters, diffs, and batch results. |
+| Check updates | Check GitHub Releases for a newer version, download it, and restart the app automatically. |
 
 ## 3. Language Switching
 

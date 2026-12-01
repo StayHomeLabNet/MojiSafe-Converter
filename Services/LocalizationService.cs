@@ -202,6 +202,7 @@ public sealed class LocalizationService
             ["Main.ExportSettings"] = "設定エクスポート",
             ["Main.ImportSettings"] = "設定インポート",
             ["Main.BackupHistory"] = "バックアップ履歴",
+            ["Main.CheckUpdate"] = "更新確認",
             ["Main.OpenProfileLocation"] = "プロファイルの場所を開く",
             ["Main.ConfirmBeforeRun"] = "実行前に確認する",
             ["Main.AddRuleFromSummary"] = "選択文字から辞書追加",
@@ -455,7 +456,15 @@ public sealed class LocalizationService
             ["ExcelSheetPicker.Title"] = "Excel シート選択",
             ["ExcelSheetPicker.Message"] = "変換対象のシートを選択してください。",
             ["ExcelSheetPicker.SelectRequired"] = "シートを選択してください。",
-            ["ExcelSheetPicker.NoSheets"] = "Excel ファイル内に変換できるシートが見つかりませんでした。"
+            ["ExcelSheetPicker.NoSheets"] = "Excel ファイル内に変換できるシートが見つかりませんでした。",
+            ["Update.Title"] = "アップデート確認",
+            ["Update.Checking"] = "最新バージョンを確認しています...",
+            ["Update.UpToDate"] = "現在のバージョン ({0}) は最新です。",
+            ["Update.AvailablePrompt"] = "新しいバージョン {0} が公開されています（現在: {1}）。\r\n\r\n今すぐダウンロードしてアプリを更新・再起動しますか？\r\n（「いいえ」を選ぶと更新せず終了します）",
+            ["Update.NoAssetPrompt"] = "新しいバージョン {0} が公開されています（現在: {1}）。\r\n自動更新用のバイナリが見つかりませんでした。リリースページを開きますか？",
+            ["Update.Downloading"] = "アップデートをダウンロードしています... ({0}%)",
+            ["Update.Applying"] = "アップデートを適用して再起動します...",
+            ["Update.Error"] = "アップデートの確認または適用に失敗しました。\r\n{0}\r\n\r\nリリースページをブラウザで開きますか？"
         };
     }
 
@@ -500,6 +509,7 @@ public sealed class LocalizationService
             ["Main.ExportSettings"] = "Export settings",
             ["Main.ImportSettings"] = "Import settings",
             ["Main.BackupHistory"] = "Backup history",
+            ["Main.CheckUpdate"] = "Check updates",
             ["Main.OpenProfileLocation"] = "Open profile folder",
             ["Main.ConfirmBeforeRun"] = "Confirm before run",
             ["Main.AddRuleFromSummary"] = "Add rule from selected",
@@ -753,7 +763,15 @@ public sealed class LocalizationService
             ["ExcelSheetPicker.Title"] = "Select Excel worksheet",
             ["ExcelSheetPicker.Message"] = "Select the worksheet to convert.",
             ["ExcelSheetPicker.SelectRequired"] = "Select a worksheet.",
-            ["ExcelSheetPicker.NoSheets"] = "No convertible worksheets were found in the Excel file."
+            ["ExcelSheetPicker.NoSheets"] = "No convertible worksheets were found in the Excel file.",
+            ["Update.Title"] = "Check for updates",
+            ["Update.Checking"] = "Checking for the latest version...",
+            ["Update.UpToDate"] = "You are using the latest version ({0}).",
+            ["Update.AvailablePrompt"] = "A new version {0} is available (current: {1}).\r\n\r\nDownload and install the update now? The app will restart automatically.",
+            ["Update.NoAssetPrompt"] = "A new version {0} is available (current: {1}).\r\nNo automatic update binary was found. Open the release page in your browser?",
+            ["Update.Downloading"] = "Downloading update... ({0}%)",
+            ["Update.Applying"] = "Applying update and restarting...",
+            ["Update.Error"] = "Failed to check or apply update.\r\n{0}\r\n\r\nOpen the release page in your browser?"
         };
     }
 }

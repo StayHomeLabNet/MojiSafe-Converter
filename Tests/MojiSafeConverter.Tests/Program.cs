@@ -49,7 +49,8 @@ var tests = new (string Name, Action Test)[]
     ("CLI applies preset rules and does not hijack 'help' filenames", TestCliPresetMergeAndHelpArgSafety),
     ("Replace and Simulate stay consistent when rule Target is unmappable", TestReplaceAndSimulateUnmappableTargetConsistency),
     ("Localization preserves custom Kanji without false mojibake reset", TestLocalizationPreservesCustomKanji),
-    ("Atomic file output leaves no partial file on cancel and detector samples safely", TestAtomicOutputAndDetectorBoundary)
+    ("Atomic file output leaves no partial file on cancel and detector samples safely", TestAtomicOutputAndDetectorBoundary),
+    ("AppUpdateService parses releases, selects assets, and validates trusted URLs", TestAppUpdateService)
 };
 
 var failures = new List<string>();
@@ -981,6 +982,43 @@ static void TestAtomicOutputAndDetectorBoundary()
 
     var detected = new EncodingDetector().Detect(boundaryFile);
     AssertEqual("UTF-8", detected.DisplayName, "UTF-8 file with multi-byte char split across 256 KB sample boundary should still detect as UTF-8");
+}
+
+static void TestAppUpdateService()
+{
+    var sampleReleaseJson = """
+        {
+          "tag_name": "v1.0.2",
+          "html_url": "https://github.com/StayHomeLabNet/MojiSafe-Converter/releases/tag/v1.0.2",
+          "body": "Bug fixes",
+          "assets": [
+            {
+              "name": "MojiSafe.Converter.exe",
+              "browser_download_url": "https://github.com/StayHomeLabNet/MojiSafe-Converter/releases/download/v1.0.2/MojiSafe.Converter.exe",
+              "size": 1000
+            },
+            {
+              "name": "MojiSafe.ConverterARM64.exe",
+              "browser_download_url": "https://github.com/StayHomeLabNet/MojiSafe-Converter/releases/download/v1.0.2/MojiSafe.ConverterARM64.exe",
+              "size": 1000
+            }
+          ]
+        }
+        """;
+
+    var x64Result = AppUpdateService.ParseLatestReleaseJson(sampleReleaseJson, new Version(1, 0, 1), System.Runtime.InteropServices.Architecture.X64);
+    AssertTrue(x64Result.IsUpdateAvailable, "1.0.2 should be detected as newer than 1.0.1");
+    AssertEqual("MojiSafe.Converter.exe", x64Result.SelectedAsset?.Name ?? string.Empty, "X64 should select MojiSafe.Converter.exe");
+
+    var arm64Result = AppUpdateService.ParseLatestReleaseJson(sampleReleaseJson, new Version(1, 0, 1), System.Runtime.InteropServices.Architecture.Arm64);
+    AssertEqual("MojiSafe.ConverterARM64.exe", arm64Result.SelectedAsset?.Name ?? string.Empty, "ARM64 should select MojiSafe.ConverterARM64.exe");
+
+    var sameVersionResult = AppUpdateService.ParseLatestReleaseJson(sampleReleaseJson, new Version(1, 0, 2), System.Runtime.InteropServices.Architecture.X64);
+    AssertFalse(sameVersionResult.IsUpdateAvailable, "1.0.2 should not trigger update when current is 1.0.2");
+
+    AssertFalse(AppUpdateService.IsTrustedDownloadUrl("http://github.com/file.exe"), "HTTP download URL must be rejected");
+    AssertFalse(AppUpdateService.IsTrustedDownloadUrl("https://evil.example.com/file.exe"), "untrusted domain must be rejected");
+    AssertTrue(AppUpdateService.IsTrustedDownloadUrl("https://objects.githubusercontent.com/file.exe"), "GitHub CDN HTTPS URL should be trusted");
 }
 
 static void AssertThrows<TException>(Action action, string message) where TException : Exception

@@ -50,6 +50,7 @@ MojiSafe Converter is a Windows WinForms application that reads TXT / CSV files 
 - Automatic input encoding detection. Detection results are shown as estimates and must be confirmed before they are applied.
 - Modernized desktop UI with a unified light theme, flatter controls, cleaner tables, and improved visual hierarchy across dialogs
 - UI language switching. Japanese and English are currently supported, and UI strings are managed as JSON files under `Data\Localization`.
+- In-app update check and automatic update via GitHub Releases (`Check updates`).
 
 ## Install
 
